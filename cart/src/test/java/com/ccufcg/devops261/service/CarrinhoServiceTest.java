@@ -1,6 +1,5 @@
 package com.ccufcg.devops261.service;
 
-import com.ccufcg.devops261.config.ApiRoutes;
 import com.ccufcg.devops261.dto.ProdutoDTO;
 import com.ccufcg.devops261.model.CarrinhoModel;
 import com.ccufcg.devops261.repository.CarrinhoRepository;
