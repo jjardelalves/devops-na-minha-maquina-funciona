@@ -1,0 +1,7 @@
+.gradle
+build
+bin
+Dockerfile
+docker-compose.yml
+.git
+.gitignore
