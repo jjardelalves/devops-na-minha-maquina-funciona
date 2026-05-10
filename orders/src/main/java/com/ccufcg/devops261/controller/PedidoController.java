@@ -7,6 +7,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/orders")
 @RequiredArgsConstructor
@@ -26,4 +28,33 @@ public class PedidoController {
     ){
         return pedidoService.advanceStatus(id);
     }
+
+    @GetMapping
+    public List<PedidoModel> getOrders(){
+        return pedidoService.findAll();
+    }
+
+    @GetMapping("/{id}")
+    public PedidoModel getOrder(
+            @PathVariable Long id
+    ){
+        return pedidoService.findOrder(id);
+    }
+
+    @GetMapping("/users/{userId}")
+    public List<PedidoModel> getHistory(
+            @PathVariable Long userId
+    ){
+        return pedidoService.getHistory(userId);
+    }
+
+    @GetMapping("/users/{userId}/{id}")
+    public PedidoModel getUserOrder(
+            @PathVariable Long id,
+            @PathVariable Long userId
+            ){
+        return pedidoService.findUserOrder(id, userId);
+    }
+
+
 }

@@ -55,6 +55,35 @@ public class PedidoService{
         return pedidoRepository.save(order);
     }
 
+    public List<PedidoModel> findAll(){
+        return pedidoRepository.findAll();
+    }
+
+    public PedidoModel findOrder(Long id){
+        return pedidoRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Order not found"
+                ));
+    }
+
+    public List<PedidoModel> getHistory(Long userId){
+        return pedidoRepository.findByUserId(userId);
+    }
+
+    public PedidoModel findUserOrder(
+            Long userId,
+            Long orderId
+    ){
+
+        return pedidoRepository
+                .findByIdAndUserId(orderId, userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Order not found"
+                ));
+    }
+
     private boolean hasEnoughStock(List<ItemCarrinhoDTO> itens){
         for (ItemCarrinhoDTO item : itens){
             ProdutoDTO produto = restTemplate.getForObject(
@@ -158,6 +187,7 @@ public class PedidoService{
 
         return pedidoRepository.save(order);
     }
+
 
 
 

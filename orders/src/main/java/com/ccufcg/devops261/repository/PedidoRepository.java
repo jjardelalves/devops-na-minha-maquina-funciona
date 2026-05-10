@@ -6,5 +6,9 @@ import java.util.List;
 import java.util.Optional;
 
 public interface PedidoRepository extends JpaRepository<PedidoModel, Long>{
-
+    List<PedidoModel> findByUserId(Long userId);
+    Optional<PedidoModel> findByIdAndUserId(
+            Long id,
+            Long userId
+    );
 }

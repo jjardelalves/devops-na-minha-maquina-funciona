@@ -4,6 +4,5 @@ public enum StatusPedido{
     CREATED,
     PAID,
     SHIPPED,
-    DELIVERED,
-    CANCELLED
+    DELIVERED
 }
