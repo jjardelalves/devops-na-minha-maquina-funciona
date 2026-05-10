@@ -20,4 +20,10 @@ public class PedidoController {
         return pedidoService.create(userId);
     }
 
+    @PatchMapping("/{id}/status")
+    public PedidoModel updateStatusPay(
+            @PathVariable Long id
+    ){
+        return pedidoService.advanceStatus(id);
+    }
 }

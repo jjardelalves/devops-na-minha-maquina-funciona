@@ -132,6 +132,34 @@ public class PedidoService{
         );
     }
 
+    public PedidoModel advanceStatus(Long id){
+
+        PedidoModel order = pedidoRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Pedido não encontrado"
+                ));
+
+        StatusPedido nextStatus = switch (order.getStatus()){
+
+            case CREATED -> StatusPedido.PAID;
+
+            case PAID -> StatusPedido.SHIPPED;
+
+            case SHIPPED -> StatusPedido.DELIVERED;
+
+            case DELIVERED -> throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Pedido já finalizado"
+            );
+        };
+
+        order.setStatus(nextStatus);
+
+        return pedidoRepository.save(order);
+    }
+
+
 
 
 }
