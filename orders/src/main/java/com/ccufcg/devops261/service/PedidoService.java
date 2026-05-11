@@ -15,7 +15,6 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.List;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.time.LocalDateTime;
 

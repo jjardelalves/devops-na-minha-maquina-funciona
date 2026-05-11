@@ -5,8 +5,6 @@ import jakarta.persistence.*;
 
 import com.fasterxml.jackson.annotation.JsonBackReference;
 
-import java.util.List;
-
 @Entity
 @Table(name = "itens_pedido")
 @Data

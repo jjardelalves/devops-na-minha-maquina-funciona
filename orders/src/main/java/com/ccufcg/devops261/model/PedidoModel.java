@@ -1,8 +1,5 @@
 package com.ccufcg.devops261.model;
 
-import com.ccufcg.devops261.model.ItemPedidoModel;
-import com.ccufcg.devops261.model.StatusPedido;
-
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 
 import lombok.*;

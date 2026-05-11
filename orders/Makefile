@@ -1,8 +1,8 @@
-executar-aplicacao:
+run-aplication:
 	./gradlew bootRun
 
-executar-todos-testes:
+run-all-tests:
 	./gradlew test
 
-executar-teste-unitario:
+run-unit-test:
 	./gradlew test --tests $(NOME_CLASSE)
