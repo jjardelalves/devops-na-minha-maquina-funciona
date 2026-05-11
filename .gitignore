@@ -1,0 +1,23 @@
+# Gradle
+.gradle/
+build/
+bin/
+!**/src/**/build/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+.settings/
+.project
+.classpath
+
+# Compiled files
+*.class
+*.jar
+*.war
+
+# Operating System
+.DS_Store
+Thumbs.db
