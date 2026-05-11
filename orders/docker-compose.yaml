@@ -1,0 +1,39 @@
+services:
+  orders-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: orders_db
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: orders123
+    ports:
+      - "5434:5432"
+    volumes:
+      - orders_data:/var/lib/postgresql/data
+    networks:
+      - devops-network
+
+  orders-api:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8003:8003"
+    environment:
+      DB_HOST: orders-db
+      DB_PORT: 5432
+      DB_NAME: orders_db
+      DB_USER: orders
+      DB_PASS: orders123
+
+      PRODUCT_SERVICE_URL: http://products-api:8001/products
+      CART_SERVICE_URL: http://cart-api:8002/cart
+    depends_on:
+      - orders-db
+    networks:
+      - devops-network
+
+networks:
+  devops-network:
+    external: true
+
+volumes:
+  orders_data:
