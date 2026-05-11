@@ -41,10 +41,23 @@ public class ProdutoService {
 
     public ProdutoModel update(Long id, ProdutoDTO dto) {
         ProdutoModel produto = findById(id);
-        produto.setName(dto.getName());
-        produto.setDescription(dto.getDescription());
-        produto.setPrice(dto.getPrice());
-        produto.setStock(dto.getStock());
+
+        if (dto.getName() != null) {
+            produto.setName(dto.getName());
+        }
+
+        if (dto.getDescription() != null) {
+            produto.setDescription(dto.getDescription());
+        }
+
+        if (dto.getPrice() != null) {
+            produto.setPrice(dto.getPrice());
+        }
+
+        if (dto.getStock() != null) {
+            produto.setStock(dto.getStock());
+        }
+
         return repository.save(produto);
     }
 
