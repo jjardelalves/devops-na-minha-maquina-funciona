@@ -37,7 +37,7 @@ public class ProdutoController {
         return service.create(dto);
     }
 
-    @PutMapping("/{id}")
+    @PatchMapping("/{id}")
     public ProdutoModel update(@PathVariable Long id, @RequestBody ProdutoDTO dto) {
         return service.update(id, dto);
     }
