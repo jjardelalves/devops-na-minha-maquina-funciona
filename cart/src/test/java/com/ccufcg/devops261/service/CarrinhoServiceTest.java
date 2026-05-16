@@ -10,6 +10,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Optional;
 
@@ -82,5 +83,51 @@ class CarrinhoServiceTest {
 
         assertEquals(5, resultado.getQuantity());
         verify(repository).save(itemExistente);
+    }
+
+    @Test
+    void deveLancarBadRequestQuandoServicoDeProdutoFalha() {
+        when(restTemplate.getForObject(anyString(), eq(ProdutoDTO.class))).thenThrow(new RuntimeException());
+        assertThrows(ResponseStatusException.class, () -> service.addItem(1L, 1L, 1));
+    }
+
+    @Test
+    void deveLancarNotFoundQuandoProdutoNaoExiste() {
+        when(restTemplate.getForObject(anyString(), eq(ProdutoDTO.class))).thenReturn(null);
+        assertThrows(ResponseStatusException.class, () -> service.addItem(1L, 1L, 1));
+    }
+
+    @Test
+    void deveAtualizarQuantidadeComSucesso() {
+        CarrinhoModel item = CarrinhoModel.builder().quantity(2).build();
+        when(repository.findByUserIdAndProductId(1L, 1L)).thenReturn(Optional.of(item));
+        when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        CarrinhoModel result = service.updateQuantity(1L, 1L, 10);
+        assertEquals(10, result.getQuantity());
+    }
+
+    @Test
+    void deveLancarNotFoundAoAtualizarItemInexistente() {
+        when(repository.findByUserIdAndProductId(1L, 1L)).thenReturn(Optional.empty());
+        assertThrows(ResponseStatusException.class, () -> service.updateQuantity(1L, 1L, 10));
+    }
+
+    @Test
+    void deveRemoverItemComSucesso() {
+        service.removeItem(1L, 1L);
+        verify(repository).deleteByUserIdAndProductId(1L, 1L);
+    }
+
+    @Test
+    void deveLimparCarrinhoComSucesso() {
+        service.clearCart(1L);
+        verify(repository).deleteByUserId(1L);
+    }
+
+    @Test
+    void deveListarItensPorUserId() {
+        service.findByUserId(1L);
+        verify(repository).findByUserId(1L);
     }
 }
