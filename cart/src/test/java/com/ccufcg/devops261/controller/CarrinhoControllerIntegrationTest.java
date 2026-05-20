@@ -10,7 +10,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -112,5 +114,47 @@ class CarrinhoControllerIntegrationTest {
 
         mockMvc.perform(delete("/cart/{userId}", userId))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void addItem_ShouldUseDefaultQuantity_WhenBodyIsNull() throws Exception {
+        Long userId = 1L;
+        Long productId = 10L;
+        when(service.addItem(eq(userId), eq(productId), eq(1))).thenReturn(CarrinhoModel.builder().build());
+
+        mockMvc.perform(post("/cart/{userId}/{productId}", userId, productId))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void addItem_ShouldReturn400_WhenServiceThrowsBadRequest() throws Exception {
+        Long userId = 1L;
+        Long productId = 10L;
+        when(service.addItem(anyLong(), anyLong(), anyInt()))
+                .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST));
+
+        mockMvc.perform(post("/cart/{userId}/{productId}", userId, productId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("quantity", 1))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void updateQuantity_ShouldReturn400_WhenQuantityIsMissing() throws Exception {
+        mockMvc.perform(patch("/cart/1/10")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of())))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void updateQuantity_ShouldReturn404_WhenItemNotFound() throws Exception {
+        when(service.updateQuantity(anyLong(), anyLong(), anyInt()))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        mockMvc.perform(patch("/cart/1/10")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("quantity", 5))))
+                .andExpect(status().isNotFound());
     }
 }
