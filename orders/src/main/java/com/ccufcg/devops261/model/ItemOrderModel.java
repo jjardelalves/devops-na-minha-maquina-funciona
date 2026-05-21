@@ -6,12 +6,12 @@ import jakarta.persistence.*;
 import com.fasterxml.jackson.annotation.JsonBackReference;
 
 @Entity
-@Table(name = "itens_pedido")
+@Table(name = "itens_order")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class ItemPedidoModel {
+public class ItemOrderModel {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -30,7 +30,7 @@ public class ItemPedidoModel {
     private Integer quantity;
 
     @ManyToOne
-    @JoinColumn(name = "pedido_id")
+    @JoinColumn(name = "order_id")
     @JsonBackReference
-    private PedidoModel pedido;
+    private OrderModel order;
 }
