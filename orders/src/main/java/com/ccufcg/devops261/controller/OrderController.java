@@ -1,7 +1,7 @@
 package com.ccufcg.devops261.controller;
 
-import com.ccufcg.devops261.service.PedidoService;
-import com.ccufcg.devops261.model.PedidoModel;
+import com.ccufcg.devops261.service.OrderService;
+import com.ccufcg.devops261.model.OrderModel;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -12,48 +12,48 @@ import java.util.List;
 @RestController
 @RequestMapping("/orders")
 @RequiredArgsConstructor
-public class PedidoController {
+public class OrderController {
 
-    private final PedidoService pedidoService;
+    private final OrderService orderService;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public PedidoModel create(Long userId){
-        return pedidoService.create(userId);
+    public OrderModel create(Long userId){
+        return orderService.create(userId);
     }
 
     @PatchMapping("/{id}/status")
-    public PedidoModel updateStatusPay(
+    public OrderModel updateStatusPay(
             @PathVariable Long id
     ){
-        return pedidoService.advanceStatus(id);
+        return orderService.advanceStatus(id);
     }
 
     @GetMapping
-    public List<PedidoModel> getOrders(){
-        return pedidoService.findAll();
+    public List<OrderModel> getOrders(){
+        return orderService.findAll();
     }
 
     @GetMapping("/{id}")
-    public PedidoModel getOrder(
+    public OrderModel getOrder(
             @PathVariable Long id
     ){
-        return pedidoService.findOrder(id);
+        return orderService.findOrder(id);
     }
 
     @GetMapping("/users/{userId}")
-    public List<PedidoModel> getHistory(
+    public List<OrderModel> getHistory(
             @PathVariable Long userId
     ){
-        return pedidoService.getHistory(userId);
+        return orderService.getHistory(userId);
     }
 
     @GetMapping("/users/{userId}/{id}")
-    public PedidoModel getUserOrder(
+    public OrderModel getUserOrder(
             @PathVariable Long id,
             @PathVariable Long userId
             ){
-        return pedidoService.findUserOrder(id, userId);
+        return orderService.findUserOrder(id, userId);
     }
 
 

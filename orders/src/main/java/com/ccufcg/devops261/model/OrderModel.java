@@ -8,12 +8,12 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @Entity
-@Table(name = "pedidos")
+@Table(name = "orders")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class PedidoModel {
+public class OrderModel {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -23,19 +23,19 @@ public class PedidoModel {
     private Long userId;
 
     @OneToMany(
-            mappedBy = "pedido",
+            mappedBy = "order",
             cascade = CascadeType.ALL,
             orphanRemoval = true
     )
     @JsonManagedReference
-    private List<ItemPedidoModel> itens;
+    private List<ItemOrderModel> itens;
 
     @Column(nullable = false)
     private Double totalPrice;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private StatusPedido status;
+    private StatusOrder status;
 
     @Column(nullable = false)
     private LocalDateTime createdAt;
