@@ -1,6 +1,6 @@
 package com.ccufcg.devops261.model;
 
-public enum StatusPedido{
+public enum StatusOrder{
     CREATED,
     PAID,
     SHIPPED,
