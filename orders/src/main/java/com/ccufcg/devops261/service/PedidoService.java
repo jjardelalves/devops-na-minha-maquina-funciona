@@ -9,6 +9,8 @@ import com.ccufcg.devops261.model.PedidoModel;
 import com.ccufcg.devops261.repository.PedidoRepository;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -147,9 +149,11 @@ public class PedidoService{
                     produto.getStock() - item.getQuantity()
             );
 
-            restTemplate.put(
+            restTemplate.exchange(
                     ApiRoutes.PRODUCT_BY_ID.getFormatted(item.getProductId()),
-                    produto
+                    HttpMethod.PATCH,
+                    new HttpEntity<>(produto),
+                    ProdutoDTO.class
             );
         }
     }
