@@ -33,5 +33,5 @@ jobs:
       - name: Lint (checkstyle)
         run: ./gradlew checkstyleMain checkstyleTest --continue
 
-      - name: Run tests
-        run: ./gradlew test
+      - name: Run tests and verify coverage (min 70%)
+        run: ./gradlew test jacocoTestReport jacocoTestCoverageVerification
