@@ -1,7 +1,8 @@
-name: Orders CI
+name: Orders CI/CD
 
 on:
   push:
+    branches: ["main", "develop", "feature/cd-orders"]
     paths:
       - 'orders/**'
   pull_request:
@@ -14,7 +15,6 @@ jobs:
     defaults:
       run:
         working-directory: orders
-
     steps:
       - uses: actions/checkout@v4
 
@@ -35,3 +35,53 @@ jobs:
 
       - name: Run tests and verify coverage (min 70%)
         run: ./gradlew test jacocoTestReport jacocoTestCoverageVerification
+
+  docker:
+    name: Build & Push Docker Image
+    runs-on: ubuntu-latest
+    needs: build-and-test
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/feature/cd-orders')
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./orders
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/orders:latest
+
+  deploy:
+    name: Deploy to VM
+    runs-on: ubuntu-latest
+    needs: docker
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/cd-orders')
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22
+          script: |
+            echo ${{ secrets.GITHUB_TOKEN }} | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+            git clone https://github.com/${{ github.repository }} || true
+            cd devops-projetc-na-minha-maquina-funciona && git pull origin main
+
+            docker network create devops-network || true
+
+            cd orders
+            docker compose pull orders-api
+            docker compose up -d --no-build
