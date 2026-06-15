@@ -83,11 +83,13 @@ jobs:
             REPO_DIR="/home/${{ secrets.SSH_USER }}/devops-project-na-minha-maquina-funciona"
             REPO_URL="https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}"
             CLEAN_URL="https://github.com/${{ github.repository }}"
+            BRANCH="${{ github.ref_name }}"
             echo "$GH_TOKEN" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
             if [ -d "$REPO_DIR/.git" ]; then
-              git -C "$REPO_DIR" pull "$REPO_URL" main
+              git -C "$REPO_DIR" fetch "$REPO_URL" "$BRANCH"
+              git -C "$REPO_DIR" checkout -B "$BRANCH" FETCH_HEAD
             else
-              git clone "$REPO_URL" "$REPO_DIR"
+              git clone --branch "$BRANCH" "$REPO_URL" "$REPO_DIR"
               git -C "$REPO_DIR" remote set-url origin "$CLEAN_URL"
             fi
             docker network inspect devops-network >/dev/null 2>&1 || docker network create devops-network
