@@ -32,22 +32,28 @@ jobs:
     steps:
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: ${{ secrets.SSH_PORT }}
+          envs: GH_TOKEN
           script: |
             REPO_DIR="/home/${{ secrets.SSH_USER }}/devops-project-na-minha-maquina-funciona"
+            REPO_URL="https://x-access-token:${GH_TOKEN}@github.com/devops-ensino/devops-project-na-minha-maquina-funciona"
+            CLEAN_URL="https://github.com/devops-ensino/devops-project-na-minha-maquina-funciona"
             if [ -d "$REPO_DIR/.git" ]; then
-              cd "$REPO_DIR" && git pull origin main
+              git -C "$REPO_DIR" pull "$REPO_URL" main
             else
-              git clone https://github.com/devops-ensino/devops-project-na-minha-maquina-funciona "$REPO_DIR"
+              git clone "$REPO_URL" "$REPO_DIR"
+              git -C "$REPO_DIR" remote set-url origin "$CLEAN_URL"
             fi
             export DOCKERHUB_USERNAME=${{ secrets.DOCKERHUB_USERNAME }}
             docker pull "$DOCKERHUB_USERNAME/products:latest"
             docker ps -af "name=products" -q | xargs -r docker rm -f || true
-            docker network create devops-network || true
+            docker network inspect devops-network >/dev/null 2>&1 || docker network create devops-network
             docker compose -f "$REPO_DIR/products/docker-compose.yml" up -d
 
       - name: Test API
