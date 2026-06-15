@@ -282,6 +282,37 @@ The cart service uses an **H2 in-memory database** for tests (configured in `app
     └── build.gradle
 ```
 
+## CI/CD Pipeline
+
+Each service has a GitHub Actions workflow triggered on pushes and pull requests to `main` and `develop`, scoped to its own directory (e.g. `paths: 'cart/**'`). Every workflow follows the same three-job structure:
+
+1. **build-and-test** — compiles, lints (Checkstyle), runs tests, and verifies coverage (≥ 70% via JaCoCo).
+2. **docker-build** — builds the Docker image and pushes to **GitHub Container Registry (GHCR)**. Runs on every push after tests pass. Images are tagged by branch name and by commit SHA (`sha-<hash>`) for traceability.
+3. **deploy** — SSHs into the production VM, pulls the new image, and restarts the service. Runs only on push to `main`, after `docker-build` succeeds.
+
+### Deploy Strategy
+
+Each service is deployed independently on a single VM using a **rolling update via Docker Compose**:
+
+1. `docker compose pull <service>-api` — downloads the new image while the old container is still running.
+2. `docker compose up -d --no-build` — Docker Compose recreates only the changed container, keeping the database untouched.
+3. `docker image prune -f` — cleans up old image layers.
+
+Rollback is done by re-tagging or redeploying a previous `sha-<hash>` image.
+
+### Required GitHub Secrets
+
+Configure once under **Settings → Secrets and variables → Actions** — shared by all service workflows:
+
+| Secret | Description |
+|--------|-------------|
+| `SSH_HOST` | VM IP or hostname |
+| `SSH_USER` | SSH user (e.g. `ubuntu`) |
+| `SSH_PRIVATE_KEY` | SSH private key (PEM format) |
+| `GHCR_TOKEN` | Personal Access Token with `read:packages` scope (used by the VM to pull from GHCR) |
+
+The VM must have Docker installed and each service's `docker-compose.yml` at `/opt/app/<service>/`.
+
 ## Stopping the Services
 
 ```bash

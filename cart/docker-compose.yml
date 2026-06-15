@@ -11,9 +11,16 @@ services:
       - cart_data:/var/lib/postgresql/data
     networks:
       - devops-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cart -d cart_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   cart-api:
+    image: ghcr.io/devops-ensino/devops-project-na-minha-maquina-funciona/cart:main
     build: .
+    restart: unless-stopped
     ports:
       - "8002:8002"
     environment:
@@ -24,7 +31,8 @@ services:
       DB_PASS: cart123
       PRODUCT_SERVICE_URL: http://products-api:8001/products
     depends_on:
-      - cart-db
+      cart-db:
+        condition: service_healthy
     networks:
       - devops-network
 
