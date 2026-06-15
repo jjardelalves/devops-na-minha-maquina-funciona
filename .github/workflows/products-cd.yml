@@ -37,7 +37,6 @@ jobs:
             username: ${{ secrets.SSH_USER }}
             key: ${{ secrets.SSH_PRIVATE_KEY }}
             port: ${{ secrets.SSH_PORT }}
-            timeout: 60s
             script: |
               docker pull ${{ secrets.DOCKERHUB_USERNAME }}/products:latest
               make -C /home/${{ secrets.SSH_USER }}/devops-project-na-minha-maquina-funciona/products remove-docker
