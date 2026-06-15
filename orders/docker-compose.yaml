@@ -13,7 +13,7 @@ services:
       - devops-network
 
   orders-api:
-    build: .
+    image: ghcr.io/devops-ensino/orders:latest
     restart: unless-stopped
     ports:
       - "8003:8003"
