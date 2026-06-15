@@ -28,7 +28,7 @@ jobs:
           tags: ${{ secrets.DOCKERHUB_USERNAME }}/products:latest
   deploy:
     needs: delivery
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.0.3
