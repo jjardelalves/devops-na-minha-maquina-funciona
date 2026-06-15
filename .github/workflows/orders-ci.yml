@@ -5,9 +5,11 @@ on:
     branches: ["main", "develop", "feature/cd-orders"]
     paths:
       - 'orders/**'
+      - '.github/workflows/orders-ci.yml'
   pull_request:
     paths:
       - 'orders/**'
+      - '.github/workflows/orders-ci.yml'
 
 jobs:
   build-and-test:
@@ -65,7 +67,7 @@ jobs:
     name: Deploy to VM
     runs-on: self-hosted
     needs: docker
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/cd-orders')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/feature/cd-orders')
     steps:
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1
