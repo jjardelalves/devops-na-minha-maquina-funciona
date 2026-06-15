@@ -40,7 +40,5 @@ jobs:
           envs: GHCR_TOKEN,GITHUB_ACTOR
           script: |
             docker pull ${{ secrets.DOCKERHUB_USERNAME }}/products:latest
-            docker network create devops-network
+            docker ps -af "name=products" -q | xargs -r docker rm -f
             docker compose up -d
-            docker compose down --rmi all --volumes
-            docker network rm devops-network    
