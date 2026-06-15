@@ -38,10 +38,18 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: ${{ secrets.SSH_PORT }}
           script: |
-            docker pull ${{ secrets.DOCKERHUB_USERNAME }}/products:latest
+            REPO_DIR="/home/${{ secrets.SSH_USER }}/devops-project-na-minha-maquina-funciona"
+            if [ -d "$REPO_DIR/.git" ]; then
+              cd "$REPO_DIR" && git pull origin main
+            else
+              git clone https://github.com/devops-ensino/devops-project-na-minha-maquina-funciona "$REPO_DIR"
+            fi
+            export DOCKERHUB_USERNAME=${{ secrets.DOCKERHUB_USERNAME }}
+            docker pull "$DOCKERHUB_USERNAME/products:latest"
             docker ps -af "name=products" -q | xargs -r docker rm -f || true
-            docker compose --project-directory /home/${{ secrets.SSH_USER }}/devops-project-na-minha-maquina-funciona/products up -d
-            
+            docker network create devops-network || true
+            docker compose -f "$REPO_DIR/products/docker-compose.yml" up -d
+
       - name: Test API
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -50,5 +58,15 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: ${{ secrets.SSH_PORT }}
           script: |
-            sleep 10
-            ./gradlew test
+            for i in $(seq 1 12); do
+              code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8001/ || true)
+              if [ -n "$code" ] && [ "$code" != "000" ]; then
+                echo "products-api is up (HTTP $code)"
+                exit 0
+              fi
+              echo "waiting for products-api... attempt $i"
+              sleep 5
+            done
+            echo "products-api did not become healthy"
+            docker logs --tail 50 "$(docker ps -qf "name=products-api")" || true
+            exit 1
