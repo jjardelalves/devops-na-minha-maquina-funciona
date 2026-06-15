@@ -40,5 +40,5 @@ jobs:
           envs: GHCR_TOKEN,GITHUB_ACTOR
           script: |
             docker pull ${{ secrets.DOCKERHUB_USERNAME }}/products:latest
-            docker ps -af "name=products" -q | xargs -r docker rm -f
+            docker ps -af "name=products" -q | xargs -r docker rm -f || true
             docker compose up -d
