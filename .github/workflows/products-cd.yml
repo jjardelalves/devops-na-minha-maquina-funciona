@@ -36,9 +36,19 @@ jobs:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: 22
-          envs: GHCR_TOKEN,GITHUB_ACTOR
+          port: ${{ secrets.SSH_PORT }}
           script: |
             docker pull ${{ secrets.DOCKERHUB_USERNAME }}/products:latest
             docker ps -af "name=products" -q | xargs -r docker rm -f || true
-            docker compose up -d
+            docker compose --project-directory /home/${{ secrets.SSH_USER }}/devops-project-na-minha-maquina-funciona/products up -d
+            
+      - name: Test API
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SSH_PORT }}
+          script: |
+            sleep 10
+            ./gradlew test
