@@ -33,7 +33,7 @@ jobs:
       - name: Get runner IP
         run: curl ifconfig.me
       - name: SSH to VM
-        uses: appleboy/ssh-action@v1.0.3
+        uses: appleboy/ssh-action@v1
         with:
             host: ${{ secrets.SSH_HOST }}
             username: ${{ secrets.SSH_USER }}
