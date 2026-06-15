@@ -1,26 +1,24 @@
 name: Products CD
-
 on:
   push:
     paths:
       - 'products/**'
+      - '.github/workflows/**'
   pull_request:
     paths:
       - 'products/**'
-
+      - '.github/workflows/**'
 jobs:
   delivery:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
       - name: Login to Docker Hub
         uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_PASS }}
-      
       - name: Build and push image
         uses: docker/build-push-action@v7
         with:
@@ -28,12 +26,11 @@ jobs:
           file: ./products/Dockerfile
           push: true
           tags: ${{ secrets.DOCKERHUB_USERNAME }}/products:latest
-
   deploy:
     needs: delivery
     runs-on: ubuntu-latest
     steps:
-      - name: SSH to VM 
+      - name: SSH to VM
         uses: appleboy/ssh-action@v1
         with:
             host: ${{ secrets.SSH_HOST }}
@@ -42,5 +39,5 @@ jobs:
             port: ${{ secrets.SSH_PORT }}
             script: |
               docker pull ${{ secrets.DOCKERHUB_USERNAME }}/products:latest
-              make -C /home/${{ secrets.SSH_USERNAME }}/devops-project-na-minha-maquina-funciona/products remove-docker
-              make -C /home/${{ secrets.SSH_USERNAME }}/devops-project-na-minha-maquina-funciona/products setup-docker
+              make -C /home/${{ secrets.SSH_USER }}/devops-project-na-minha-maquina-funciona/products remove-docker
+              make -C /home/${{ secrets.SSH_USER }}/devops-project-na-minha-maquina-funciona/products setup-docker
