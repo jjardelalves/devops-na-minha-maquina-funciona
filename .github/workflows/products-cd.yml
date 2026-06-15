@@ -40,6 +40,6 @@ jobs:
           envs: GHCR_TOKEN,GITHUB_ACTOR
           script: |
             docker pull ${{ secrets.DOCKERHUB_USERNAME }}/products:latest
-            make -C /home/${{ secrets.SSH_USER }}/devops-project-na-minha-maquina-funciona/products remove-docker
-            make -C /home/${{ secrets.SSH_USER }}/devops-project-na-minha-maquina-funciona/products setup-docker
+            make -C /home/${{ secrets.SSH_USER }}/devops-project-na-minha-maquina-funciona/products remove-docker > /dev/null 2> || true
+            make -C /home/${{ secrets.SSH_USER }}/devops-project-na-minha-maquina-funciona/products setup-docker > /dev/null 2> || true
     
