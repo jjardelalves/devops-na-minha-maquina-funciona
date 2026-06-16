@@ -93,8 +93,8 @@ jobs:
               git -C "$REPO_DIR" remote set-url origin "$CLEAN_URL"
             fi
             docker network inspect devops-network >/dev/null 2>&1 || docker network create devops-network
-            docker compose -f "$REPO_DIR/orders/docker-compose.yaml" pull orders-api
-            docker compose -f "$REPO_DIR/orders/docker-compose.yaml" up -d --no-build
+            docker compose -f "$REPO_DIR/orders/docker-compose.yml" pull orders-api
+            docker compose -f "$REPO_DIR/orders/docker-compose.yml" up -d --no-build
 
       - name: Test API
         uses: appleboy/ssh-action@v1
