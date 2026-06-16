@@ -4,7 +4,7 @@ A microservices-based e-commerce backend built with **Spring Boot 4**, featuring
 
 ## Architecture Overview
 
-```
+\`\`\`
 ┌────────────┐       ┌────────────┐       ┌────────────┐
 │  Products  │◄──────│    Cart    │◄──────│   Orders   │
 │   :8001    │       │   :8002    │       │   :8003    │
@@ -14,7 +14,7 @@ A microservices-based e-commerce backend built with **Spring Boot 4**, featuring
  │ PG :5432│          │ PG :5433│          │ PG :5434│
  │products │          │ cart_db │          │orders_db│
  └─────────┘          └─────────┘          └─────────┘
-```
+\`\`\`
 
 | Service | Port | Database | Description |
 |---------|------|----------|-------------|
@@ -44,60 +44,108 @@ Inter-service communication uses **RestTemplate** over the `devops-network` Dock
 
 ## Setup and Run Instructions
 
-### 1. Create the shared Docker network
+### 1. Configure environment variables
+
+Copy the `.env.example` file to `.env` at the root of the project:
+
+\`\`\`bash
+cp .env.example .env
+\`\`\`
+
+Fill in the required variables:
+
+| Variable | Description | Value |
+|----------|-------------|-------|
+| `DOCKERHUB_USERNAME` | Docker Hub username for the products image | `ruivinha` |
+
+### 2. Authenticate with GitHub Container Registry
+
+The cart and orders images are hosted on ghcr.io. You need to authenticate before pulling them:
+
+\`\`\`bash
+echo YOUR_GITHUB_TOKEN | docker login ghcr.io -u YOUR_GITHUB_USERNAME --password-stdin
+\`\`\`
+
+To generate a token, go to `GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic)` and create one with the `read:packages` permission.
+
+### 3. Create the shared Docker network
 
 All three services communicate through an external Docker network:
 
-```bash
+\`\`\`bash
 docker network create devops-network
-```
+\`\`\`
 
-### 2. Start the services
+### 4. Run the full stack
 
-Start each service from its own directory. The recommended order is **products → cart → orders**, as downstream services depend on upstream ones.
+To start all three services together, run from the root of the project:
 
-```bash
-# Products service
-cd products
-docker compose up -d --build
+\`\`\`bash
+docker compose up -d
+\`\`\`
 
-# Cart service
-cd ../cart
-docker compose up -d --build
+This will pull the images from their respective registries and start all services in the correct order.
 
-# Orders service
-cd ../orders
-docker compose up -d --build
-```
+### 5. Verify
 
-### 3. Verify
-
-```bash
-# Health check (each service exposes /health)
+\`\`\`bash
 curl http://localhost:8001/health   # {"status":"UP"}
 curl http://localhost:8002/health   # {"status":"UP"}
 curl http://localhost:8003/health   # {"status":"UP"}
-```
+\`\`\`
+
+### Running services individually
+
+To start each service from its own directory:
+
+\`\`\`bash
+# Products service
+cd products
+docker compose up -d
+
+# Cart service
+cd ../cart
+docker compose up -d
+
+# Orders service
+cd ../orders
+docker compose up -d
+\`\`\`
 
 ### Running locally without Docker
 
 Each service can be run directly with Gradle (requires a local PostgreSQL instance or environment variable overrides):
 
-```bash
+\`\`\`bash
 cd products
 ./gradlew bootRun
-```
+\`\`\`
 
 Or using the Makefile targets:
 
-```bash
+\`\`\`bash
 make executar-aplicacao   # products / cart
 make run-aplication       # orders
-```
+\`\`\`
+
+## Deploy Strategy
+
+Each microservice has its own independent CI/CD pipeline:
+
+- **CI** — triggered on every push and pull request to the service directory. Runs build, lint, and tests with coverage verification (minimum 70%).
+- **CD** — triggered on pushes to `main` and `develop`. Builds the Docker image and pushes it to the registry (Docker Hub for products, ghcr.io for cart and orders). Then deploys to the production VM via a self-hosted GitHub Actions runner.
+
+The deploy uses a recreate strategy — the existing container is stopped and replaced with the new image. The shared `devops-network` is preserved between deploys to keep inter-service communication intact.
 
 ## Environment Variables
 
 Each service reads the following environment variables (with defaults for local development):
+
+### Root (`.env`)
+
+| Variable | Description | Value |
+|----------|-------------|-------|
+| `DOCKERHUB_USERNAME` | Docker Hub username for the products image | `ruivinha` |
 
 ### Products Service (`:8001`)
 
@@ -148,7 +196,7 @@ Each service reads the following environment variables (with defaults for local 
 
 **Create a product:**
 
-```bash
+\`\`\`bash
 curl -X POST http://localhost:8001/products \
   -H "Content-Type: application/json" \
   -d '{
@@ -157,13 +205,13 @@ curl -X POST http://localhost:8001/products \
     "price": 249.90,
     "stock": 50
   }'
-```
+\`\`\`
 
 **Search products:**
 
-```bash
+\`\`\`bash
 curl "http://localhost:8001/products/search?name=keyboard"
-```
+\`\`\`
 
 ---
 
@@ -180,19 +228,19 @@ curl "http://localhost:8001/products/search?name=keyboard"
 
 **Add item to cart:**
 
-```bash
+\`\`\`bash
 curl -X POST http://localhost:8002/cart/1/1 \
   -H "Content-Type: application/json" \
   -d '{"quantity": 2}'
-```
+\`\`\`
 
 **Update quantity:**
 
-```bash
+\`\`\`bash
 curl -X PATCH http://localhost:8002/cart/1/1 \
   -H "Content-Type: application/json" \
   -d '{"quantity": 5}'
-```
+\`\`\`
 
 ---
 
@@ -210,21 +258,19 @@ curl -X PATCH http://localhost:8002/cart/1/1 \
 
 **Create an order** (requires items in the user's cart):
 
-```bash
+\`\`\`bash
 curl -X POST "http://localhost:8003/orders?userId=1"
-```
+\`\`\`
 
 **Advance order status** (`CREATED → PAID → SHIPPED → DELIVERED`):
 
-```bash
+\`\`\`bash
 curl -X PATCH http://localhost:8003/orders/1/status
-```
+\`\`\`
 
 ---
 
 ### Swagger UI
-
-Each service exposes interactive API documentation:
 
 | Service | Swagger UI URL |
 |---------|---------------|
@@ -234,35 +280,31 @@ Each service exposes interactive API documentation:
 
 ## How to Run Tests
 
-The **cart** service includes unit and integration tests. Other services include a basic application context test.
-
-```bash
-# Run all tests for a service
+\`\`\`bash
 cd cart
 ./gradlew test
 
-# Run a specific test class
 ./gradlew test --tests CarrinhoServiceTest
-```
+\`\`\`
 
 Using Makefile:
 
-```bash
-# All tests
+\`\`\`bash
 make executar-todos-testes          # products / cart
 make run-all-tests                  # orders
 
-# Specific test class
 make executar-teste-unitario NOME_CLASSE=CarrinhoServiceTest
 make run-unit-test NOME_CLASSE=Devops261ApplicationTests
-```
+\`\`\`
 
 The cart service uses an **H2 in-memory database** for tests (configured in `application-test.properties`), with bean definition overriding enabled to mock `RestTemplate`.
 
 ## Project Structure
 
-```
+\`\`\`
 .
+├── docker-compose.yml         # Root compose — starts all three services together
+├── .env.example               # Environment variables template
 ├── products/                  # Product catalog microservice
 │   ├── src/main/java/         # Controllers, Services, Repositories, Models, DTOs
 │   ├── src/main/resources/    # application.properties
@@ -278,54 +320,27 @@ The cart service uses an **H2 in-memory database** for tests (configured in `app
 └── orders/                    # Order management microservice
     ├── src/main/java/         # Controllers, Services, Repositories, Models, DTOs
     ├── Dockerfile             # Multi-stage build (Gradle Alpine → JRE Alpine)
-    ├── docker-compose.yaml    # orders-api + orders-db (PostgreSQL)
+    ├── docker-compose.yml     # orders-api + orders-db (PostgreSQL)
     └── build.gradle
-```
-
-## CI/CD Pipeline
-
-Each service has a GitHub Actions workflow triggered on pushes and pull requests to `main` and `develop`, scoped to its own directory (e.g. `paths: 'cart/**'`). Every workflow follows the same three-job structure:
-
-1. **build-and-test** — compiles, lints (Checkstyle), runs tests, and verifies coverage (≥ 70% via JaCoCo).
-2. **docker-build** — builds the Docker image and pushes to **GitHub Container Registry (GHCR)**. Runs on every push after tests pass. Images are tagged by branch name and by commit SHA (`sha-<hash>`) for traceability.
-3. **deploy** — SSHs into the production VM, pulls the new image, and restarts the service. Runs only on push to `main`, after `docker-build` succeeds.
-
-### Deploy Strategy
-
-Each service is deployed independently on a single VM using a **rolling update via Docker Compose**:
-
-1. `docker compose pull <service>-api` — downloads the new image while the old container is still running.
-2. `docker compose up -d --no-build` — Docker Compose recreates only the changed container, keeping the database untouched.
-3. `docker image prune -f` — cleans up old image layers.
-
-Rollback is done by re-tagging or redeploying a previous `sha-<hash>` image.
-
-### Required GitHub Secrets
-
-Configure once under **Settings → Secrets and variables → Actions** — shared by all service workflows:
-
-| Secret | Description |
-|--------|-------------|
-| `SSH_HOST` | VM IP or hostname |
-| `SSH_USER` | SSH user (e.g. `ubuntu`) |
-| `SSH_PRIVATE_KEY` | SSH private key (PEM format) |
-| `GHCR_TOKEN` | Personal Access Token with `read:packages` scope (used by the VM to pull from GHCR) |
-
-The VM must have Docker installed and each service's `docker-compose.yml` at `/opt/app/<service>/`.
+\`\`\`
 
 ## Stopping the Services
 
-```bash
+\`\`\`bash
+# Stop all services from the root
+docker compose down
+
+# Or stop each service individually
 cd products && docker compose down
 cd ../cart && docker compose down
 cd ../orders && docker compose down
 
 # Optionally remove the shared network
 docker network rm devops-network
-```
+\`\`\`
 
 To also remove persisted database volumes:
 
-```bash
+\`\`\`bash
 docker compose down -v
-```
+\`\`\`
