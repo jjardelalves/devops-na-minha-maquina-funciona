@@ -13,7 +13,7 @@ services:
       - devops-network
 
   products-api:
-    build: .
+    image: ${DOCKERHUB_USERNAME:?set DOCKERHUB_USERNAME}/products:latest
     ports:
       - "8001:8001"
     environment:

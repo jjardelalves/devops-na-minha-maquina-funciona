@@ -13,11 +13,12 @@ services:
       - devops-network
 
   orders-api:
-    build: .
+    image: ghcr.io/devops-ensino/orders:latest
     restart: unless-stopped
     ports:
       - "8003:8003"
     environment:
+      SERVER_PORT: 8003
       DB_HOST: orders-db
       DB_PORT: 5432
       DB_NAME: orders_db
