@@ -5,6 +5,7 @@ on:
     branches: [main, feat/terraform]
     paths:
       - 'terraform/**'
+      - '.github/workflows/terraform.yml'
   workflow_dispatch:
 
 jobs:
