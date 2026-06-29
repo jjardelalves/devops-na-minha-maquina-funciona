@@ -118,11 +118,6 @@ resource "oci_core_instance" "app" {
   display_name        = "devops-project-app"
   shape               = var.instance_shape
 
-  shape_config {
-    ocpus         = var.instance_ocpus
-    memory_in_gbs = var.instance_memory_gb
-  }
-
   source_details {
     source_type = "image"
     source_id   = data.oci_core_images.ubuntu.images[0].id

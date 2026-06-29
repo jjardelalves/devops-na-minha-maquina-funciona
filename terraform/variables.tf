@@ -42,7 +42,7 @@ variable "region" {
 variable "instance_shape" {
   description = "Shape da instância"
   type        = string
-  default     = "VM.Standard.A1.Flex"
+  default     = "VM.Standard.E2.1.Micro"
 }
 
 variable "instance_ocpus" {
@@ -54,5 +54,5 @@ variable "instance_ocpus" {
 variable "instance_memory_gb" {
   description = "Memória em GB"
   type        = number
-  default     = 5
+  default     = 2
 }
