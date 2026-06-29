@@ -27,7 +27,11 @@ jobs:
         with:
           name: terraform-state
           path: terraform/
-        continue-on-error: true   # na primeira execução não existe ainda, tudo bem
+        continue-on-error: true
+
+      - name: Check state
+        run: |
+          ls terraform/terraform.tfstate 2>/dev/null && echo "state found" || echo "no state, fresh run"
 
       - name: Terraform Init
         working-directory: terraform
@@ -63,7 +67,7 @@ jobs:
 
       - name: Upload state artifact
         uses: actions/upload-artifact@v4
-        if: always()   # salva o state mesmo se algo falhar
+        if: always()
         with:
           name: terraform-state
           path: terraform/terraform.tfstate
