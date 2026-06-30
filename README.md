@@ -375,14 +375,17 @@ ansible-playbook -i inventory.ini playbook.yml
 ### 3. Deployment (GitHub Actions → GHCR → VM)
 
 Each service has a workflow (`products-cd.yml`, `cart-ci.yml`,
-`orders-ci.yml`) that, on push to `main`/`develop`:
+`orders-ci.yml`):
 
 1. **build-and-test** — compila, lint (Checkstyle) e testes (cobertura ≥ 70%).
 2. **docker-build** — builda e publica em `ghcr.io/<owner>/<repo>/<service>`
-   (tags por branch e `sha-<hash>`).
+   com as tags `latest`, nome da branch e `sha-<hash>`. Roda em qualquer push
+   (exceto pull request) e em execução manual.
 3. **deploy** — reutiliza `deploy-service.yml`: SSH na VM → `docker login ghcr.io`
    → `docker compose -f /opt/app/<service>/docker-compose.yml pull <service>-api`
    → `up -d --no-build` → `image prune` → health check em `/health`.
+   Dispara em **push para `develop`** e em **execução manual** (`workflow_dispatch`)
+   a partir de qualquer branch. Os composes na VM consomem a tag `:latest`.
 
 **Required secrets for deploy:**
 
@@ -394,22 +397,25 @@ Each service has a workflow (`products-cd.yml`, `cart-ci.yml`,
 | `SSH_PRIVATE_KEY` | chave privada SSH (par da `TF_VAR_SSH_PUBLIC_KEY`) |
 | `GHCR_TOKEN` | token com `read:packages` (a VM usa para puxar do GHCR) |
 
-### First-time bootstrap
+### First-time bootstrap / validação manual
 
 Como o `SSH_HOST` é setado manualmente, o primeiro deploy é encadeado por um
-workflow dedicado:
+workflow dedicado — útil também para **validar tudo manualmente antes de
+mergear para `develop`**:
 
 1. Rode o workflow **Terraform** e copie o `instance_ip` do output.
 2. Defina os secrets `SSH_HOST` (= IP), `SSH_USER`, `SSH_PORT`,
    `SSH_PRIVATE_KEY` e `GHCR_TOKEN`.
-3. Garanta que as imagens existem no GHCR (um push em cada serviço, ou os
-   workflows de serviço já tendo rodado).
+3. Rode os workflows de serviço (`workflow_dispatch`) a partir da sua branch
+   para buildar e publicar as imagens `:latest` no GHCR.
 4. Rode o workflow **Deploy All (bootstrap)** (`workflow_dispatch`): ele
-   executa o Ansible e sobe os 3 serviços em sequência.
+   executa o Ansible (configura a VM) e sobe os 3 serviços em sequência,
+   puxando a tag `:latest`.
 
-Depois disso, cada push aos diretórios de serviço dispara build + deploy
-automaticamente. Só é preciso intervir de novo se a VM for recriada
-(novo IP → atualizar `SSH_HOST`).
+Depois disso, cada push em `develop` aos diretórios de serviço dispara
+build + deploy automaticamente. A execução manual (`workflow_dispatch`)
+funciona a partir de qualquer branch para validação. Só é preciso reconfigurar
+se a VM for recriada (novo IP → atualizar `SSH_HOST`).
 
 ## Stopping the Services
 

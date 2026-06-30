@@ -13,7 +13,7 @@ services:
       - devops-network
 
   orders-api:
-    image: ghcr.io/devops-ensino/devops-project-na-minha-maquina-funciona/orders:main
+    image: ghcr.io/devops-ensino/devops-project-na-minha-maquina-funciona/orders:latest
     restart: unless-stopped
     ports:
       - "8003:8003"

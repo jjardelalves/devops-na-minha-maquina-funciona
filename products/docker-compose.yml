@@ -13,7 +13,7 @@ services:
       - devops-network
 
   products-api:
-    image: ghcr.io/devops-ensino/devops-project-na-minha-maquina-funciona/products:main
+    image: ghcr.io/devops-ensino/devops-project-na-minha-maquina-funciona/products:latest
     ports:
       - "8001:8001"
     environment:

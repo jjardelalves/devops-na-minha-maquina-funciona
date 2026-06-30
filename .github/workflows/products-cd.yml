@@ -38,6 +38,7 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}/products
           tags: |
+            type=raw,value=latest
             type=ref,event=branch
             type=sha,prefix=sha-
 
@@ -55,7 +56,7 @@ jobs:
   deploy:
     name: Deploy
     needs: docker-build
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/develop')
     uses: ./.github/workflows/deploy-service.yml
     with:
       service: products
