@@ -282,36 +282,134 @@ The cart service uses an **H2 in-memory database** for tests (configured in `app
     └── build.gradle
 ```
 
-## CI/CD Pipeline
+## Infrastructure & Deployment
 
-Each service has a GitHub Actions workflow triggered on pushes and pull requests to `main` and `develop`, scoped to its own directory (e.g. `paths: 'cart/**'`). Every workflow follows the same three-job structure:
+The environment is fully reproducible: **Terraform** provisions the cloud
+infrastructure, **Ansible** configures the VM, and **GitHub Actions** builds,
+publishes (GHCR) and deploys each service.
 
-1. **build-and-test** — compiles, lints (Checkstyle), runs tests, and verifies coverage (≥ 70% via JaCoCo).
-2. **docker-build** — builds the Docker image and pushes to **GitHub Container Registry (GHCR)**. Runs on every push after tests pass. Images are tagged by branch name and by commit SHA (`sha-<hash>`) for traceability.
-3. **deploy** — SSHs into the production VM, pulls the new image, and restarts the service. Runs only on push to `main`, after `docker-build` succeeds.
+### Infrastructure Architecture (OCI)
 
-### Deploy Strategy
+Provisioned by Terraform (`terraform/`) on Oracle Cloud Infrastructure:
 
-Each service is deployed independently on a single VM using a **rolling update via Docker Compose**:
+```
+                       Internet
+                          │
+                  ┌───────┴────────┐
+                  │ Internet GW    │
+                  └───────┬────────┘
+        VCN 10.0.0.0/16   │  (route table: 0.0.0.0/0 → IGW)
+        ┌─────────────────┴───────────────────┐
+        │  Public Subnet 10.0.1.0/24          │
+        │  Security List (ingress):           │
+        │    22 (SSH), 8001, 8002, 8003       │
+        │  ┌────────────────────────────────┐ │
+        │  │ Compute VM (VM.Standard.E2.1.   │ │
+        │  │ Micro, Ubuntu 22.04, public IP) │ │
+        │  │  docker network: devops-network │ │
+        │  │  products :8001  cart :8002     │ │
+        │  │  orders   :8003  + 3x PostgreSQL │ │
+        │  └────────────────────────────────┘ │
+        └──────────────────────────────────────┘
+```
 
-1. `docker compose pull <service>-api` — downloads the new image while the old container is still running.
-2. `docker compose up -d --no-build` — Docker Compose recreates only the changed container, keeping the database untouched.
-3. `docker image prune -f` — cleans up old image layers.
+| Resource | Description |
+|----------|-------------|
+| VCN | `10.0.0.0/16`, DNS label `devopsvcn` |
+| Internet Gateway + Route Table | rota default `0.0.0.0/0` para a internet |
+| Public Subnet | `10.0.1.0/24` |
+| Security List | ingress TCP 22, 8001, 8002, 8003; egress liberado |
+| Compute Instance | `VM.Standard.E2.1.Micro`, Ubuntu 22.04, IP público, chave SSH |
 
-Rollback is done by re-tagging or redeploying a previous `sha-<hash>` image.
+### 1. Provisioning (Terraform)
 
-### Required GitHub Secrets
+**Prerequisites:** conta OCI, par de chaves de API OCI, par de chaves SSH.
 
-Configure once under **Settings → Secrets and variables → Actions** — shared by all service workflows:
+The Terraform workflow (`.github/workflows/terraform.yml`) runs
+`init → validate → plan → apply` on pushes to `terraform/**` (or via
+**Run workflow**). Configure these repository secrets once:
 
 | Secret | Description |
 |--------|-------------|
-| `SSH_HOST` | VM IP or hostname |
-| `SSH_USER` | SSH user (e.g. `ubuntu`) |
-| `SSH_PRIVATE_KEY` | SSH private key (PEM format) |
-| `GHCR_TOKEN` | Personal Access Token with `read:packages` scope (used by the VM to pull from GHCR) |
+| `TF_VAR_TENANCY_OCID` | OCID do tenancy |
+| `TF_VAR_USER_OCID` | OCID do usuário |
+| `TF_VAR_FINGERPRINT` | fingerprint da chave de API |
+| `OCI_API_KEY` | conteúdo da chave privada da API |
+| `TF_VAR_COMPARTMENT_ID` | OCID do compartment |
+| `TF_VAR_REGION` | região (ex.: `sa-saopaulo-1`) |
+| `TF_VAR_SSH_PUBLIC_KEY` | chave pública SSH para a VM |
 
-The VM must have Docker installed and each service's `docker-compose.yml` at `/opt/app/<service>/`.
+Para rodar localmente: copie `terraform/terraform.tfvars.example` para
+`terraform/terraform.tfvars`, preencha os valores e execute:
+
+```bash
+cd terraform
+terraform init
+terraform plan
+terraform apply
+terraform output instance_ip   # IP público da VM
+```
+
+**After apply:** copie o `instance_ip` para o secret `SSH_HOST` (veja Deploy).
+
+### 2. VM Configuration (Ansible)
+
+`ansible/playbook.yml` (role `vm_setup`) prepares the VM **idempotently**:
+installs Docker Engine + Compose plugin + git, enables Docker, creates the
+external `devops-network`, and places each `docker-compose.yml` under
+`/opt/app/<service>/`. It does **not** start the services — that is the
+deploy step's job.
+
+Run via GitHub Actions (`Configure VM (Ansible)` workflow → **Run workflow**,
+or automatically on changes to `ansible/**`). Required secrets: `SSH_HOST`,
+`SSH_USER`, `SSH_PORT`, `SSH_PRIVATE_KEY`.
+
+Run locally:
+
+```bash
+cd ansible
+cp inventory.ini.example inventory.ini   # edite com o IP da VM
+ansible-playbook -i inventory.ini playbook.yml
+```
+
+### 3. Deployment (GitHub Actions → GHCR → VM)
+
+Each service has a workflow (`products-cd.yml`, `cart-ci.yml`,
+`orders-ci.yml`) that, on push to `main`/`develop`:
+
+1. **build-and-test** — compila, lint (Checkstyle) e testes (cobertura ≥ 70%).
+2. **docker-build** — builda e publica em `ghcr.io/<owner>/<repo>/<service>`
+   (tags por branch e `sha-<hash>`).
+3. **deploy** — reutiliza `deploy-service.yml`: SSH na VM → `docker login ghcr.io`
+   → `docker compose -f /opt/app/<service>/docker-compose.yml pull <service>-api`
+   → `up -d --no-build` → `image prune` → health check em `/health`.
+
+**Required secrets for deploy:**
+
+| Secret | Description |
+|--------|-------------|
+| `SSH_HOST` | IP público da VM (do output do Terraform) |
+| `SSH_USER` | usuário SSH (`ubuntu`) |
+| `SSH_PORT` | porta SSH (`22`) |
+| `SSH_PRIVATE_KEY` | chave privada SSH (par da `TF_VAR_SSH_PUBLIC_KEY`) |
+| `GHCR_TOKEN` | token com `read:packages` (a VM usa para puxar do GHCR) |
+
+### First-time bootstrap
+
+Como o `SSH_HOST` é setado manualmente, o primeiro deploy é encadeado por um
+workflow dedicado:
+
+1. Rode o workflow **Terraform** e copie o `instance_ip` do output.
+2. Defina os secrets `SSH_HOST` (= IP), `SSH_USER`, `SSH_PORT`,
+   `SSH_PRIVATE_KEY` e `GHCR_TOKEN`.
+3. Garanta que as imagens existem no GHCR (um push em cada serviço, ou os
+   workflows de serviço já tendo rodado).
+4. Rode o workflow **Deploy All (bootstrap)** (`workflow_dispatch`): ele
+   executa o Ansible e sobe os 3 serviços em sequência.
+
+Depois disso, cada push aos diretórios de serviço dispara build + deploy
+automaticamente. Só é preciso intervir de novo se a VM for recriada
+(novo IP → atualizar `SSH_HOST`).
 
 ## Stopping the Services
 
