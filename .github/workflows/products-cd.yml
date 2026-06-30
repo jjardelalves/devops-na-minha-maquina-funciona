@@ -1,79 +1,64 @@
 name: Products CD
+
 on:
+  workflow_dispatch:
   push:
     paths:
       - 'products/**'
-      - '.github/workflows/**'
+      - '.github/workflows/products-cd.yml'
   pull_request:
     paths:
       - 'products/**'
-      - '.github/workflows/**'
+      - '.github/workflows/products-cd.yml'
+
 jobs:
-  delivery:
+  docker-build:
+    name: Build and Push Docker Image
     runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      packages: write
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      - name: Login to Docker Hub
-        uses: docker/login-action@v4
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_PASS }}
-      - name: Build and push image
-        uses: docker/build-push-action@v7
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata for Docker
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}/products
+          tags: |
+            type=raw,value=latest
+            type=ref,event=branch
+            type=sha,prefix=sha-
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
         with:
           context: ./products
           file: ./products/Dockerfile
           push: true
-          tags: ${{ secrets.DOCKERHUB_USERNAME }}/products:latest
-  deploy:
-    needs: delivery
-    runs-on: self-hosted
-    if: false
-    steps:
-      - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1.0.3
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: ${{ secrets.SSH_PORT }}
-          envs: GH_TOKEN
-          script: |
-            REPO_DIR="/home/${{ secrets.SSH_USER }}/devops-project-na-minha-maquina-funciona"
-            REPO_URL="https://x-access-token:${GH_TOKEN}@github.com/devops-ensino/devops-project-na-minha-maquina-funciona"
-            CLEAN_URL="https://github.com/devops-ensino/devops-project-na-minha-maquina-funciona"
-            if [ -d "$REPO_DIR/.git" ]; then
-              git -C "$REPO_DIR" pull "$REPO_URL" main
-            else
-              git clone "$REPO_URL" "$REPO_DIR"
-              git -C "$REPO_DIR" remote set-url origin "$CLEAN_URL"
-            fi
-            export DOCKERHUB_USERNAME=${{ secrets.DOCKERHUB_USERNAME }}
-            docker pull "$DOCKERHUB_USERNAME/products:latest"
-            docker ps -af "name=products" -q | xargs -r docker rm -f || true
-            docker network inspect devops-network >/dev/null 2>&1 || docker network create devops-network
-            docker compose -f "$REPO_DIR/products/docker-compose.yml" up -d
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
-      - name: Test API
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: ${{ secrets.SSH_PORT }}
-          script: |
-            for i in $(seq 1 12); do
-              code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8001/ || true)
-              if [ -n "$code" ] && [ "$code" != "000" ]; then
-                echo "products-api is up (HTTP $code)"
-                exit 0
-              fi
-              echo "waiting for products-api... attempt $i"
-              sleep 5
-            done
-            echo "products-api did not become healthy"
-            docker logs --tail 50 "$(docker ps -qf "name=products-api")" || true
-            exit 1
+  deploy:
+    name: Deploy
+    needs: docker-build
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/develop')
+    uses: ./.github/workflows/deploy-service.yml
+    with:
+      service: products
+      port: "8001"
+    secrets: inherit

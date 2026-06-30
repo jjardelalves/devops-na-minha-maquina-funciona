@@ -324,6 +324,141 @@ The cart service uses an **H2 in-memory database** for tests (configured in `app
     └── build.gradle
 ```
 
+## Infrastructure & Deployment
+
+The environment is fully reproducible: **Terraform** provisions the cloud
+infrastructure, **Ansible** configures the VM, and **GitHub Actions** builds,
+publishes (GHCR) and deploys each service.
+
+### Infrastructure Architecture (OCI)
+
+Provisioned by Terraform (`terraform/`) on Oracle Cloud Infrastructure:
+
+```
+                       Internet
+                          │
+                  ┌───────┴────────┐
+                  │ Internet GW    │
+                  └───────┬────────┘
+        VCN 10.0.0.0/16   │  (route table: 0.0.0.0/0 → IGW)
+        ┌─────────────────┴───────────────────┐
+        │  Public Subnet 10.0.1.0/24          │
+        │  Security List (ingress):           │
+        │    22 (SSH), 8001, 8002, 8003       │
+        │  ┌────────────────────────────────┐ │
+        │  │ Compute VM (VM.Standard.E2.1.   │ │
+        │  │ Micro, Ubuntu 22.04, public IP) │ │
+        │  │  docker network: devops-network │ │
+        │  │  products :8001  cart :8002     │ │
+        │  │  orders   :8003  + 3x PostgreSQL │ │
+        │  └────────────────────────────────┘ │
+        └──────────────────────────────────────┘
+```
+
+| Resource | Description |
+|----------|-------------|
+| VCN | `10.0.0.0/16`, DNS label `devopsvcn` |
+| Internet Gateway + Route Table | default route `0.0.0.0/0` to the internet |
+| Public Subnet | `10.0.1.0/24` |
+| Security List | ingress TCP 22, 8001, 8002, 8003; egress unrestricted |
+| Compute Instance | `VM.Standard.E2.1.Micro`, Ubuntu 22.04, IP público, chave SSH |
+
+### 1. Provisioning (Terraform)
+
+**Prerequisites:** an OCI account, an OCI API key pair, and an SSH key pair.
+
+The Terraform workflow (`.github/workflows/terraform.yml`) runs
+`init → validate → plan → apply` on pushes to `terraform/**` (or via
+**Run workflow**). Configure these repository secrets once:
+
+| Secret | Description |
+|--------|-------------|
+| `TF_VAR_TENANCY_OCID` | Tenancy OCID |
+| `TF_VAR_USER_OCID` | User OCID |
+| `TF_VAR_FINGERPRINT` | API key fingerprint |
+| `OCI_API_KEY` | Contents of the API private key |
+| `TF_VAR_COMPARTMENT_ID` | Compartment OCID |
+| `TF_VAR_REGION` | Region (e.g. `sa-saopaulo-1`) |
+| `TF_VAR_SSH_PUBLIC_KEY` | SSH public key for the VM |
+
+To run locally: copy `terraform/terraform.tfvars.example` to
+`terraform/terraform.tfvars`, fill in the values, and run:
+
+```bash
+cd terraform
+terraform init
+terraform plan
+terraform apply
+terraform output instance_ip   # public IP of the VM
+```
+
+**After apply:** copy the `instance_ip` output into the `SSH_HOST` secret (see Deploy).
+
+### 2. VM Configuration (Ansible)
+
+`ansible/playbook.yml` (role `vm_setup`) prepares the VM **idempotently**:
+installs Docker Engine + Compose plugin + git, enables Docker, creates the
+external `devops-network`, and places each `docker-compose.yml` under
+`/opt/app/<service>/`. It does **not** start the services — that is the
+deploy step's job.
+
+Run via GitHub Actions (`Configure VM (Ansible)` workflow → **Run workflow**,
+or automatically on changes to `ansible/**`). Required secrets: `SSH_HOST`,
+`SSH_USER`, `SSH_PORT`, `SSH_PRIVATE_KEY`.
+
+Run locally:
+
+```bash
+cd ansible
+cp inventory.ini.example inventory.ini   # edit with the VM IP
+ansible-playbook -i inventory.ini playbook.yml
+```
+
+### 3. Deployment (GitHub Actions → GHCR → VM)
+
+Each service has a workflow (`products-cd.yml`, `cart-ci.yml`,
+`orders-ci.yml`):
+
+1. **build-and-test** — compiles, lints (Checkstyle), and runs tests (coverage ≥ 70%).
+2. **docker-build** — builds and publishes to `ghcr.io/<owner>/<repo>/<service>`
+   with tags `latest`, branch name, and `sha-<hash>`. Runs on any push
+   (except pull requests) and on manual dispatch.
+3. **deploy** — reuses `deploy-service.yml`: SSH into the VM → `docker login ghcr.io`
+   → `docker compose -f /opt/app/<service>/docker-compose.yml pull <service>-api`
+   → `up -d --no-build` → `image prune` → health check at `/health`.
+   Triggered on **push to `develop`** and on **manual dispatch** (`workflow_dispatch`)
+   from any branch. The Compose files on the VM always pull the `:latest` tag.
+
+**Required secrets for deploy:**
+
+| Secret | Description |
+|--------|-------------|
+| `SSH_HOST` | Public IP of the VM (from the Terraform output) |
+| `SSH_USER` | SSH user (`ubuntu`) |
+| `SSH_PORT` | SSH port (`22`) |
+| `SSH_PRIVATE_KEY` | SSH private key (pair of `TF_VAR_SSH_PUBLIC_KEY`) |
+| `GHCR_TOKEN` | Token with `read:packages` (used by the VM to pull from GHCR) |
+
+### First-time bootstrap / manual validation
+
+Since `SSH_HOST` is set manually, the first deploy is orchestrated by a
+dedicated workflow — also useful to **validate everything manually before
+merging to `develop`**:
+
+1. Run the **Terraform** workflow and copy the `instance_ip` from its output.
+2. Set the secrets `SSH_HOST` (= IP), `SSH_USER`, `SSH_PORT`,
+   `SSH_PRIVATE_KEY`, and `GHCR_TOKEN`.
+3. Run the service workflows (`workflow_dispatch`) from your branch
+   to build and publish the `:latest` images to GHCR.
+4. Run the **Deploy All (bootstrap)** workflow (`workflow_dispatch`): it
+   runs Ansible (configures the VM) and brings up all 3 services in sequence,
+   pulling the `:latest` tag.
+
+After that, every push to `develop` touching a service directory triggers
+build + deploy automatically. Manual dispatch (`workflow_dispatch`) works
+from any branch for validation. Reconfiguration is only needed if the VM
+is recreated (new IP → update `SSH_HOST`).
+
 ## Stopping the Services
 
 ```bash
