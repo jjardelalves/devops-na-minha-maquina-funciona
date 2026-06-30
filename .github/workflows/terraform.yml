@@ -1,0 +1,86 @@
+name: Terraform — OCI Infrastructure
+
+on:
+  push:
+    branches: [main, develop, feat/terraform]
+    paths:
+      - 'terraform/**'
+      - '.github/workflows/terraform.yml'
+  workflow_dispatch:
+
+jobs:
+  terraform:
+    name: Provision OCI Infrastructure
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.8"
+
+      - name: Download state artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: terraform-state
+          path: terraform/
+        continue-on-error: true
+
+      - name: Check state
+        run: |
+          ls terraform/terraform.tfstate 2>/dev/null && echo "state found" || echo "no state, fresh run"
+
+      - name: Terraform Init
+        working-directory: terraform
+        run: terraform init
+
+      - name: Terraform Validate
+        working-directory: terraform
+        run: terraform validate
+
+      - name: Terraform Plan
+        working-directory: terraform
+        env:
+          TF_VAR_tenancy:        ${{ secrets.TF_VAR_TENANCY_OCID }}
+          TF_VAR_user:           ${{ secrets.TF_VAR_USER_OCID }}
+          TF_VAR_fingerprint:    ${{ secrets.TF_VAR_FINGERPRINT }}
+          TF_VAR_oci_api_key:    ${{ secrets.OCI_API_KEY }}
+          TF_VAR_ssh_public_key: ${{ secrets.TF_VAR_SSH_PUBLIC_KEY }}
+          TF_VAR_compartment_id: ${{ secrets.TF_VAR_COMPARTMENT_ID }}
+          TF_VAR_region:         ${{ secrets.TF_VAR_REGION }}
+        run: terraform plan -out=tfplan
+
+      - name: Terraform Apply
+        working-directory: terraform
+        env:
+          TF_VAR_tenancy:        ${{ secrets.TF_VAR_TENANCY_OCID }}
+          TF_VAR_user:           ${{ secrets.TF_VAR_USER_OCID }}
+          TF_VAR_fingerprint:    ${{ secrets.TF_VAR_FINGERPRINT }}
+          TF_VAR_oci_api_key:    ${{ secrets.OCI_API_KEY }}
+          TF_VAR_ssh_public_key: ${{ secrets.TF_VAR_SSH_PUBLIC_KEY }}
+          TF_VAR_compartment_id: ${{ secrets.TF_VAR_COMPARTMENT_ID }}
+          TF_VAR_region:         ${{ secrets.TF_VAR_REGION }}
+        run: terraform apply -auto-approve tfplan
+
+      - name: Upload state artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: terraform-state
+          path: terraform/terraform.tfstate
+          retention-days: 90
+
+      - name: Show instance IP
+        working-directory: terraform
+        env:
+          TF_VAR_tenancy:        ${{ secrets.TF_VAR_TENANCY_OCID }}
+          TF_VAR_user:           ${{ secrets.TF_VAR_USER_OCID }}
+          TF_VAR_fingerprint:    ${{ secrets.TF_VAR_FINGERPRINT }}
+          TF_VAR_oci_api_key:    ${{ secrets.OCI_API_KEY }}
+          TF_VAR_ssh_public_key: ${{ secrets.TF_VAR_SSH_PUBLIC_KEY }}
+          TF_VAR_compartment_id: ${{ secrets.TF_VAR_COMPARTMENT_ID }}
+          TF_VAR_region:         ${{ secrets.TF_VAR_REGION }}
+        run: terraform output instance_ip

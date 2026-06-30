@@ -21,3 +21,6 @@ bin/
 # Operating System
 .DS_Store
 Thumbs.db
+
+terraform/terraform.tfvars
+ansible/inventory.ini

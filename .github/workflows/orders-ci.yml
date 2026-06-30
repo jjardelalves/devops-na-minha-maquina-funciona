@@ -1,8 +1,9 @@
 name: Orders CI/CD
 
 on:
+  workflow_dispatch:
   push:
-    branches: ["main", "develop", "feature/cd-orders"]
+    branches: ["main", "develop"]
     paths:
       - 'orders/**'
       - '.github/workflows/orders-ci.yml'
@@ -42,7 +43,7 @@ jobs:
     name: Build & Push Docker Image
     runs-on: ubuntu-latest
     needs: build-and-test
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/feature/cd-orders')
+    if: github.event_name != 'pull_request'
     permissions:
       contents: read
       packages: write
@@ -56,63 +57,30 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Extract metadata for Docker
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}/orders
+          tags: |
+            type=raw,value=latest
+            type=ref,event=branch
+            type=sha,prefix=sha-
+
       - name: Build and push Docker image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v6
         with:
           context: ./orders
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/orders:latest
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
 
   deploy:
     name: Deploy to VM
-    runs-on: self-hosted
     needs: docker
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/feature/cd-orders')
-    steps:
-      - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: 22
-          envs: GH_TOKEN
-          script: |
-            REPO_DIR="/home/${{ secrets.SSH_USER }}/devops-project-na-minha-maquina-funciona"
-            REPO_URL="https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}"
-            CLEAN_URL="https://github.com/${{ github.repository }}"
-            BRANCH="${{ github.ref_name }}"
-            echo "$GH_TOKEN" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-            if [ -d "$REPO_DIR/.git" ]; then
-              git -C "$REPO_DIR" fetch "$REPO_URL" "$BRANCH"
-              git -C "$REPO_DIR" checkout -B "$BRANCH" FETCH_HEAD
-            else
-              git clone --branch "$BRANCH" "$REPO_URL" "$REPO_DIR"
-              git -C "$REPO_DIR" remote set-url origin "$CLEAN_URL"
-            fi
-            docker network inspect devops-network >/dev/null 2>&1 || docker network create devops-network
-            docker compose -f "$REPO_DIR/orders/docker-compose.yml" pull orders-api
-            docker compose -f "$REPO_DIR/orders/docker-compose.yml" up -d --no-build
-
-      - name: Test API
-        uses: appleboy/ssh-action@v1
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: 22
-          script: |
-            for i in $(seq 1 12); do
-              code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8003/health || true)
-              if [ "$code" = "200" ]; then
-                echo "orders-api is healthy (HTTP 200 on /health)"
-                exit 0
-              fi
-              echo "waiting for orders-api... attempt $i (got $code)"
-              sleep 5
-            done
-            echo "orders-api did not become healthy"
-            docker logs --tail 50 "$(docker ps -qf "name=orders-api")" || true
-            exit 1
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/develop')
+    uses: ./.github/workflows/deploy-service.yml
+    with:
+      service: orders
+      port: "8003"
+    secrets: inherit

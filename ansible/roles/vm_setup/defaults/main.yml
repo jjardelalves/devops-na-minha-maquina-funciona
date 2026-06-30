@@ -1,0 +1,7 @@
+---
+services:
+  - products
+  - cart
+  - orders
+docker_network_name: devops-network
+app_base_dir: /opt/app

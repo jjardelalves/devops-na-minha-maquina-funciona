@@ -1,0 +1,73 @@
+name: Deploy service
+
+on:
+  workflow_call:
+    inputs:
+      service:
+        required: true
+        type: string
+      port:
+        required: true
+        type: string
+    secrets:
+      SSH_HOST:
+        required: true
+      SSH_USER:
+        required: true
+      SSH_PORT:
+        required: true
+      SSH_PRIVATE_KEY:
+        required: true
+      GHCR_TOKEN:
+        required: true
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.service }}
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+          GH_ACTOR: ${{ github.actor }}
+          SERVICE: ${{ inputs.service }}
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SSH_PORT }}
+          envs: GHCR_TOKEN,GH_ACTOR,SERVICE
+          script: |
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+            docker network inspect devops-network >/dev/null 2>&1 || docker network create devops-network
+            cd "/opt/app/$SERVICE"
+            docker compose pull "${SERVICE}-api"
+            docker compose up -d --no-build
+            docker image prune -f
+
+      - name: Health check
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          PORT: ${{ inputs.port }}
+          SERVICE: ${{ inputs.service }}
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SSH_PORT }}
+          envs: PORT,SERVICE
+          script: |
+            for i in $(seq 1 12); do
+              code=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:$PORT/health" || true)
+              if [ "$code" = "200" ]; then
+                echo "$SERVICE is healthy (HTTP 200 on /health)"
+                exit 0
+              fi
+              echo "waiting for $SERVICE... attempt $i (got $code)"
+              sleep 5
+            done
+            echo "$SERVICE did not become healthy"
+            docker logs --tail 50 "$(docker ps -qf "name=${SERVICE}-api")" || true
+            exit 1
