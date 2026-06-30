@@ -23,3 +23,4 @@ bin/
 Thumbs.db
 
 terraform/terraform.tfvars
+ansible/inventory.ini

@@ -55,7 +55,7 @@ jobs:
   deploy:
     name: Deploy
     needs: docker-build
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/deploy-service.yml
     with:
       service: products
