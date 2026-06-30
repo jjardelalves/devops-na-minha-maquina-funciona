@@ -358,14 +358,14 @@ Provisioned by Terraform (`terraform/`) on Oracle Cloud Infrastructure:
 | Resource | Description |
 |----------|-------------|
 | VCN | `10.0.0.0/16`, DNS label `devopsvcn` |
-| Internet Gateway + Route Table | rota default `0.0.0.0/0` para a internet |
+| Internet Gateway + Route Table | default route `0.0.0.0/0` to the internet |
 | Public Subnet | `10.0.1.0/24` |
-| Security List | ingress TCP 22, 8001, 8002, 8003; egress liberado |
+| Security List | ingress TCP 22, 8001, 8002, 8003; egress unrestricted |
 | Compute Instance | `VM.Standard.E2.1.Micro`, Ubuntu 22.04, IP público, chave SSH |
 
 ### 1. Provisioning (Terraform)
 
-**Prerequisites:** conta OCI, par de chaves de API OCI, par de chaves SSH.
+**Prerequisites:** an OCI account, an OCI API key pair, and an SSH key pair.
 
 The Terraform workflow (`.github/workflows/terraform.yml`) runs
 `init → validate → plan → apply` on pushes to `terraform/**` (or via
@@ -373,26 +373,26 @@ The Terraform workflow (`.github/workflows/terraform.yml`) runs
 
 | Secret | Description |
 |--------|-------------|
-| `TF_VAR_TENANCY_OCID` | OCID do tenancy |
-| `TF_VAR_USER_OCID` | OCID do usuário |
-| `TF_VAR_FINGERPRINT` | fingerprint da chave de API |
-| `OCI_API_KEY` | conteúdo da chave privada da API |
-| `TF_VAR_COMPARTMENT_ID` | OCID do compartment |
-| `TF_VAR_REGION` | região (ex.: `sa-saopaulo-1`) |
-| `TF_VAR_SSH_PUBLIC_KEY` | chave pública SSH para a VM |
+| `TF_VAR_TENANCY_OCID` | Tenancy OCID |
+| `TF_VAR_USER_OCID` | User OCID |
+| `TF_VAR_FINGERPRINT` | API key fingerprint |
+| `OCI_API_KEY` | Contents of the API private key |
+| `TF_VAR_COMPARTMENT_ID` | Compartment OCID |
+| `TF_VAR_REGION` | Region (e.g. `sa-saopaulo-1`) |
+| `TF_VAR_SSH_PUBLIC_KEY` | SSH public key for the VM |
 
-Para rodar localmente: copie `terraform/terraform.tfvars.example` para
-`terraform/terraform.tfvars`, preencha os valores e execute:
+To run locally: copy `terraform/terraform.tfvars.example` to
+`terraform/terraform.tfvars`, fill in the values, and run:
 
 ```bash
 cd terraform
 terraform init
 terraform plan
 terraform apply
-terraform output instance_ip   # IP público da VM
+terraform output instance_ip   # public IP of the VM
 ```
 
-**After apply:** copie o `instance_ip` para o secret `SSH_HOST` (veja Deploy).
+**After apply:** copy the `instance_ip` output into the `SSH_HOST` secret (see Deploy).
 
 ### 2. VM Configuration (Ansible)
 
@@ -410,7 +410,7 @@ Run locally:
 
 ```bash
 cd ansible
-cp inventory.ini.example inventory.ini   # edite com o IP da VM
+cp inventory.ini.example inventory.ini   # edit with the VM IP
 ansible-playbook -i inventory.ini playbook.yml
 ```
 
@@ -419,45 +419,45 @@ ansible-playbook -i inventory.ini playbook.yml
 Each service has a workflow (`products-cd.yml`, `cart-ci.yml`,
 `orders-ci.yml`):
 
-1. **build-and-test** — compila, lint (Checkstyle) e testes (cobertura ≥ 70%).
-2. **docker-build** — builda e publica em `ghcr.io/<owner>/<repo>/<service>`
-   com as tags `latest`, nome da branch e `sha-<hash>`. Roda em qualquer push
-   (exceto pull request) e em execução manual.
-3. **deploy** — reutiliza `deploy-service.yml`: SSH na VM → `docker login ghcr.io`
+1. **build-and-test** — compiles, lints (Checkstyle), and runs tests (coverage ≥ 70%).
+2. **docker-build** — builds and publishes to `ghcr.io/<owner>/<repo>/<service>`
+   with tags `latest`, branch name, and `sha-<hash>`. Runs on any push
+   (except pull requests) and on manual dispatch.
+3. **deploy** — reuses `deploy-service.yml`: SSH into the VM → `docker login ghcr.io`
    → `docker compose -f /opt/app/<service>/docker-compose.yml pull <service>-api`
-   → `up -d --no-build` → `image prune` → health check em `/health`.
-   Dispara em **push para `develop`** e em **execução manual** (`workflow_dispatch`)
-   a partir de qualquer branch. Os composes na VM consomem a tag `:latest`.
+   → `up -d --no-build` → `image prune` → health check at `/health`.
+   Triggered on **push to `develop`** and on **manual dispatch** (`workflow_dispatch`)
+   from any branch. The Compose files on the VM always pull the `:latest` tag.
 
 **Required secrets for deploy:**
 
 | Secret | Description |
 |--------|-------------|
-| `SSH_HOST` | IP público da VM (do output do Terraform) |
-| `SSH_USER` | usuário SSH (`ubuntu`) |
-| `SSH_PORT` | porta SSH (`22`) |
-| `SSH_PRIVATE_KEY` | chave privada SSH (par da `TF_VAR_SSH_PUBLIC_KEY`) |
-| `GHCR_TOKEN` | token com `read:packages` (a VM usa para puxar do GHCR) |
+| `SSH_HOST` | Public IP of the VM (from the Terraform output) |
+| `SSH_USER` | SSH user (`ubuntu`) |
+| `SSH_PORT` | SSH port (`22`) |
+| `SSH_PRIVATE_KEY` | SSH private key (pair of `TF_VAR_SSH_PUBLIC_KEY`) |
+| `GHCR_TOKEN` | Token with `read:packages` (used by the VM to pull from GHCR) |
 
-### First-time bootstrap / validação manual
+### First-time bootstrap / manual validation
 
-Como o `SSH_HOST` é setado manualmente, o primeiro deploy é encadeado por um
-workflow dedicado — útil também para **validar tudo manualmente antes de
-mergear para `develop`**:
+Since `SSH_HOST` is set manually, the first deploy is orchestrated by a
+dedicated workflow — also useful to **validate everything manually before
+merging to `develop`**:
 
-1. Rode o workflow **Terraform** e copie o `instance_ip` do output.
-2. Defina os secrets `SSH_HOST` (= IP), `SSH_USER`, `SSH_PORT`,
-   `SSH_PRIVATE_KEY` e `GHCR_TOKEN`.
-3. Rode os workflows de serviço (`workflow_dispatch`) a partir da sua branch
-   para buildar e publicar as imagens `:latest` no GHCR.
-4. Rode o workflow **Deploy All (bootstrap)** (`workflow_dispatch`): ele
-   executa o Ansible (configura a VM) e sobe os 3 serviços em sequência,
-   puxando a tag `:latest`.
+1. Run the **Terraform** workflow and copy the `instance_ip` from its output.
+2. Set the secrets `SSH_HOST` (= IP), `SSH_USER`, `SSH_PORT`,
+   `SSH_PRIVATE_KEY`, and `GHCR_TOKEN`.
+3. Run the service workflows (`workflow_dispatch`) from your branch
+   to build and publish the `:latest` images to GHCR.
+4. Run the **Deploy All (bootstrap)** workflow (`workflow_dispatch`): it
+   runs Ansible (configures the VM) and brings up all 3 services in sequence,
+   pulling the `:latest` tag.
 
-Depois disso, cada push em `develop` aos diretórios de serviço dispara
-build + deploy automaticamente. A execução manual (`workflow_dispatch`)
-funciona a partir de qualquer branch para validação. Só é preciso reconfigurar
-se a VM for recriada (novo IP → atualizar `SSH_HOST`).
+After that, every push to `develop` touching a service directory triggers
+build + deploy automatically. Manual dispatch (`workflow_dispatch`) works
+from any branch for validation. Reconfiguration is only needed if the VM
+is recreated (new IP → update `SSH_HOST`).
 
 ## Stopping the Services
 
