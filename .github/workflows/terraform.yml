@@ -2,7 +2,7 @@ name: Terraform — OCI Infrastructure
 
 on:
   push:
-    branches: [main, feat/terraform]
+    branches: [main, develop, feat/terraform]
     paths:
       - 'terraform/**'
       - '.github/workflows/terraform.yml'
