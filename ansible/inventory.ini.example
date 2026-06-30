@@ -1,0 +1,4 @@
+# Cópia de referência. Em CI o workflow gera ansible/inventory.ini dinamicamente
+# a partir dos secrets SSH_HOST / SSH_USER / SSH_PORT.
+[app]
+SEU_IP_AQUI ansible_user=ubuntu ansible_port=22 ansible_ssh_private_key_file=~/.ssh/id_deploy

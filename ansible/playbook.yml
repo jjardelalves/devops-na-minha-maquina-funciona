@@ -1,0 +1,6 @@
+---
+- name: Configure the application VM
+  hosts: app
+  gather_facts: true
+  roles:
+    - vm_setup
