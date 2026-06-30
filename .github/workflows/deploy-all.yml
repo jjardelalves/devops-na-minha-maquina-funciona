@@ -1,0 +1,37 @@
+name: Deploy All (bootstrap)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ansible:
+    name: Configure VM
+    uses: ./.github/workflows/ansible.yml
+    secrets: inherit
+
+  products:
+    name: Deploy products
+    needs: ansible
+    uses: ./.github/workflows/deploy-service.yml
+    with:
+      service: products
+      port: "8001"
+    secrets: inherit
+
+  cart:
+    name: Deploy cart
+    needs: products
+    uses: ./.github/workflows/deploy-service.yml
+    with:
+      service: cart
+      port: "8002"
+    secrets: inherit
+
+  orders:
+    name: Deploy orders
+    needs: cart
+    uses: ./.github/workflows/deploy-service.yml
+    with:
+      service: orders
+      port: "8003"
+    secrets: inherit
