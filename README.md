@@ -319,6 +319,7 @@ The cart service uses an **H2 in-memory database** for tests (configured in `app
 │   └── build.gradle
 └── orders/                    # Order management microservice
     ├── src/main/java/         # Controllers, Services, Repositories, Models, DTOs
+    ├── src/main/resources/    # application.properties
     ├── Dockerfile             # Multi-stage build (Gradle Alpine → JRE Alpine)
     ├── docker-compose.yml     # orders-api + orders-db (PostgreSQL)
     └── build.gradle
