@@ -24,6 +24,19 @@ A microservices-based e-commerce backend built with **Spring Boot 4**, featuring
 
 Inter-service communication uses **RestTemplate** over the `devops-network` Docker bridge network.
 
+## Monitoring
+
+Each service exposes Micrometer metrics at `/actuator/prometheus`. A Prometheus
+container (`prometheus/`) scrapes all three services every 15s and stores the
+time series; see `prometheus/prometheus.yml` for the scrape config.
+
+| Endpoint | Description |
+| --- | --- |
+| `http://localhost:9090` | Prometheus UI (query metrics, check scrape target health under **Status → Targets**) |
+| `http://localhost:800{1,2,3}/actuator/prometheus` | Raw metrics exposed by each service |
+
+Prometheus is not meant to be exposed publicly in production — access it through an SSH tunnel to the VM (`ssh -L 9090:localhost:9090 <user>@<host>`) rather than opening the port in the security list.
+
 ## Technologies Used
 
 | Category | Technology |
@@ -317,12 +330,15 @@ The cart service uses an **H2 in-memory database** for tests (configured in `app
 │   ├── Dockerfile             # Multi-stage build (Gradle Alpine → JRE Alpine)
 │   ├── docker-compose.yml     # cart-api + cart-db (PostgreSQL)
 │   └── build.gradle
-└── orders/                    # Order management microservice
-    ├── src/main/java/         # Controllers, Services, Repositories, Models, DTOs
-    ├── src/main/resources/    # application.properties
-    ├── Dockerfile             # Multi-stage build (Gradle Alpine → JRE Alpine)
-    ├── docker-compose.yml     # orders-api + orders-db (PostgreSQL)
-    └── build.gradle
+├── orders/                    # Order management microservice
+│   ├── src/main/java/         # Controllers, Services, Repositories, Models, DTOs
+│   ├── src/main/resources/    # application.properties
+│   ├── Dockerfile             # Multi-stage build (Gradle Alpine → JRE Alpine)
+│   ├── docker-compose.yml     # orders-api + orders-db (PostgreSQL)
+│   └── build.gradle
+└── prometheus/                # Metrics collection
+    ├── prometheus.yml         # Scrape config for the 3 services' /actuator/prometheus
+    └── docker-compose.yml     # prom/prometheus container
 ```
 
 ## Infrastructure & Deployment
@@ -430,6 +446,12 @@ Each service has a workflow (`products-cd.yml`, `cart-ci.yml`,
    Triggered on **push to `develop`** and on **manual dispatch** (`workflow_dispatch`)
    from any branch. The Compose files on the VM always pull the `:latest` tag.
 
+Prometheus has its own workflow (`prometheus-cd.yml`), triggered on changes to
+`prometheus/**`: it re-runs Ansible (to sync `prometheus.yml` to the VM), then
+pulls and restarts the `prom/prometheus` container, and checks
+`http://localhost:9090/-/healthy`. There is no build step — it uses the
+official upstream image.
+
 **Required secrets for deploy:**
 
 | Secret | Description |
@@ -452,8 +474,8 @@ merging to `develop`**:
 3. Run the service workflows (`workflow_dispatch`) from your branch
    to build and publish the `:latest` images to GHCR.
 4. Run the **Deploy All (bootstrap)** workflow (`workflow_dispatch`): it
-   runs Ansible (configures the VM) and brings up all 3 services in sequence,
-   pulling the `:latest` tag.
+   runs Ansible (configures the VM), brings up the 3 services in sequence
+   pulling the `:latest` tag, then starts Prometheus.
 
 After that, every push to `develop` touching a service directory triggers
 build + deploy automatically. Manual dispatch (`workflow_dispatch`) works
