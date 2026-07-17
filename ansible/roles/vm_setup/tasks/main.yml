@@ -73,3 +73,10 @@
     dest: "{{ app_base_dir }}/{{ item }}/docker-compose.yml"
     mode: "0644"
   loop: "{{ services }}"
+
+- name: Copy Prometheus scrape config
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../prometheus/prometheus.yml"
+    dest: "{{ app_base_dir }}/prometheus/prometheus.yml"
+    mode: "0644"
+  when: "'prometheus' in services"

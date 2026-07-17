@@ -35,3 +35,9 @@ jobs:
       service: orders
       port: "8003"
     secrets: inherit
+
+  prometheus:
+    name: Deploy Prometheus
+    needs: orders
+    uses: ./.github/workflows/prometheus-cd.yml
+    secrets: inherit
