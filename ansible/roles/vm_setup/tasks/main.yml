@@ -80,3 +80,14 @@
     dest: "{{ app_base_dir }}/prometheus/prometheus.yml"
     mode: "0644"
   when: "'prometheus' in services"
+
+- name: Copy Grafana provisioning and dashboards
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../grafana/{{ item }}/"
+    dest: "{{ app_base_dir }}/grafana/{{ item }}/"
+    mode: "0644"
+    directory_mode: "0755"
+  loop:
+    - provisioning
+    - dashboards
+  when: "'grafana' in services"
