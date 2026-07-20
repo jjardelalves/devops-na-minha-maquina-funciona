@@ -8,12 +8,14 @@ on:
       - develop
     paths:
       - 'cart/**'
+      - '.github/workflows/cart-ci.yml'
   pull_request:
     branches:
       - main
       - develop
     paths:
       - 'cart/**'
+      - '.github/workflows/cart-ci.yml'
 
 jobs:
   build-and-test:
