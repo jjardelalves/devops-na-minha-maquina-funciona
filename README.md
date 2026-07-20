@@ -24,6 +24,27 @@ A microservices-based e-commerce backend built with **Spring Boot 4**, featuring
 
 Inter-service communication uses **RestTemplate** over the `devops-network` Docker bridge network.
 
+## Monitoring
+
+Each service exposes Micrometer metrics at `/actuator/prometheus`. A Prometheus
+container (`prometheus/`) scrapes all three services every 15s and stores the
+time series; see `prometheus/prometheus.yml` for the scrape config.
+
+A Grafana container (`grafana/`) is fully provisioned as code: the Prometheus
+datasource and a consolidated dashboard (**Microsserviços — Visão Consolidada**)
+are loaded automatically from `grafana/provisioning/` and `grafana/dashboards/`.
+The dashboard shows, per service (filterable via the `application` variable):
+service status, request rate, 5xx error rate, average and p95 latency, JVM heap,
+process CPU, HikariCP connection pool and logback error rate.
+
+| Endpoint | Description |
+| --- | --- |
+| `http://localhost:3000` | Grafana UI (login `admin` / `admin123`), dashboard under **Dashboards** |
+| `http://localhost:9090` | Prometheus UI (query metrics, check scrape target health under **Status → Targets**) |
+| `http://localhost:800{1,2,3}/actuator/prometheus` | Raw metrics exposed by each service |
+
+Prometheus and Grafana are not meant to be exposed publicly in production — access them through an SSH tunnel to the VM (`ssh -L 9090:localhost:9090 -L 3000:localhost:3000 <user>@<host>`) rather than opening the ports in the security list.
+
 ## Technologies Used
 
 | Category | Technology |
@@ -44,23 +65,9 @@ Inter-service communication uses **RestTemplate** over the `devops-network` Dock
 
 ## Setup and Run Instructions
 
-### 1. Configure environment variables
+### 1. Authenticate with GitHub Container Registry
 
-Copy the `.env.example` file to `.env` at the root of the project:
-
-```bash
-cp .env.example .env
-```
-
-Fill in the required variables:
-
-| Variable | Description | Value |
-| --- | --- | --- |
-| `DOCKERHUB_USERNAME` | Docker Hub username for the products image | `ruivinha` |
-
-### 2. Authenticate with GitHub Container Registry
-
-The cart and orders images are hosted on ghcr.io. You need to authenticate before pulling them:
+All three service images are hosted on ghcr.io. You need to authenticate before pulling them:
 
 ```bash
 echo YOUR_GITHUB_TOKEN | docker login ghcr.io -u YOUR_GITHUB_USERNAME --password-stdin
@@ -68,7 +75,7 @@ echo YOUR_GITHUB_TOKEN | docker login ghcr.io -u YOUR_GITHUB_USERNAME --password
 
 To generate a token, go to `GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic)` and create one with the `read:packages` permission.
 
-### 3. Create the shared Docker network
+### 2. Create the shared Docker network
 
 All three services communicate through an external Docker network:
 
@@ -76,17 +83,17 @@ All three services communicate through an external Docker network:
 docker network create devops-network
 ```
 
-### 4. Run the full stack
+### 3. Run the full stack
 
 To start all three services together, run from the root of the project:
 
 ```bash
-docker compose up -d
+docker compose -f docker-compose.prod.yml up -d
 ```
 
 This will pull the images from their respective registries and start all services in the correct order.
 
-### 5. Verify
+### 4. Verify
 
 ```bash
 curl http://localhost:8001/health   # {"status":"UP"}
@@ -133,19 +140,13 @@ make run-aplication       # orders
 Each microservice has its own independent CI/CD pipeline:
 
 * **CI** — triggered on every push and pull request to the service directory. Runs build, lint, and tests with coverage verification (minimum 70%).
-* **CD** — triggered on pushes to `main` and `develop`. Builds the Docker image and pushes it to the registry (Docker Hub for products, ghcr.io for cart and orders). Then deploys to the production VM via a self-hosted GitHub Actions runner.
+* **CD** — triggered on pushes to `main` and `develop`. Builds the Docker image and pushes it to `ghcr.io` for all three services. Then deploys to the production VM via a self-hosted GitHub Actions runner.
 
 The deploy uses a recreate strategy — the existing container is stopped and replaced with the new image. The shared `devops-network` is preserved between deploys to keep inter-service communication intact.
 
 ## Environment Variables
 
 Each service reads the following environment variables (with defaults for local development):
-
-### Root (`.env`)
-
-| Variable | Description | Value |
-| --- | --- | --- |
-| `DOCKERHUB_USERNAME` | Docker Hub username for the products image | `ruivinha` |
 
 ### Products Service (`:8001`)
 
@@ -190,7 +191,7 @@ Each service reads the following environment variables (with defaults for local 
 | `GET` | `/products/{id}` | Get a product by ID |
 | `GET` | `/products/search?name={name}` | Search products by name |
 | `POST` | `/products` | Create a new product |
-| `PUT` | `/products/{id}` | Update a product |
+| `PATCH` | `/products/{id}` | Update a product |
 | `DELETE` | `/products/{id}` | Delete a product |
 | `GET` | `/health` | Health check |
 
@@ -303,8 +304,7 @@ The cart service uses an **H2 in-memory database** for tests (configured in `app
 
 ```text
 .
-├── docker-compose.yml         # Root compose — starts all three services together
-├── .env.example               # Environment variables template
+├── docker-compose.prod.yml    # Root compose — starts all services (products, cart, orders, prometheus, grafana) together
 ├── products/                  # Product catalog microservice
 │   ├── src/main/java/         # Controllers, Services, Repositories, Models, DTOs
 │   ├── src/main/resources/    # application.properties
@@ -317,11 +317,19 @@ The cart service uses an **H2 in-memory database** for tests (configured in `app
 │   ├── Dockerfile             # Multi-stage build (Gradle Alpine → JRE Alpine)
 │   ├── docker-compose.yml     # cart-api + cart-db (PostgreSQL)
 │   └── build.gradle
-└── orders/                    # Order management microservice
-    ├── src/main/java/         # Controllers, Services, Repositories, Models, DTOs
-    ├── Dockerfile             # Multi-stage build (Gradle Alpine → JRE Alpine)
-    ├── docker-compose.yml     # orders-api + orders-db (PostgreSQL)
-    └── build.gradle
+├── orders/                    # Order management microservice
+│   ├── src/main/java/         # Controllers, Services, Repositories, Models, DTOs
+│   ├── src/main/resources/    # application.properties
+│   ├── Dockerfile             # Multi-stage build (Gradle Alpine → JRE Alpine)
+│   ├── docker-compose.yml     # orders-api + orders-db (PostgreSQL)
+│   └── build.gradle
+├── prometheus/                # Metrics collection
+│   ├── prometheus.yml         # Scrape config for the 3 services' /actuator/prometheus
+│   └── docker-compose.yml     # prom/prometheus container
+└── grafana/                   # Metrics visualization
+    ├── provisioning/          # Datasource (Prometheus) + dashboard provider config
+    ├── dashboards/            # Consolidated microservices dashboard (JSON)
+    └── docker-compose.yml     # grafana/grafana container
 ```
 
 ## Infrastructure & Deployment
@@ -429,6 +437,12 @@ Each service has a workflow (`products-cd.yml`, `cart-ci.yml`,
    Triggered on **push to `develop`** and on **manual dispatch** (`workflow_dispatch`)
    from any branch. The Compose files on the VM always pull the `:latest` tag.
 
+Prometheus has its own workflow (`prometheus-cd.yml`), triggered on changes to
+`prometheus/**`: it re-runs Ansible (to sync `prometheus.yml` to the VM), then
+pulls and restarts the `prom/prometheus` container, and checks
+`http://localhost:9090/-/healthy`. There is no build step — it uses the
+official upstream image.
+
 **Required secrets for deploy:**
 
 | Secret | Description |
@@ -451,8 +465,8 @@ merging to `develop`**:
 3. Run the service workflows (`workflow_dispatch`) from your branch
    to build and publish the `:latest` images to GHCR.
 4. Run the **Deploy All (bootstrap)** workflow (`workflow_dispatch`): it
-   runs Ansible (configures the VM) and brings up all 3 services in sequence,
-   pulling the `:latest` tag.
+   runs Ansible (configures the VM), brings up the 3 services in sequence
+   pulling the `:latest` tag, then starts Prometheus.
 
 After that, every push to `develop` touching a service directory triggers
 build + deploy automatically. Manual dispatch (`workflow_dispatch`) works
@@ -463,7 +477,7 @@ is recreated (new IP → update `SSH_HOST`).
 
 ```bash
 # Stop all services from the root
-docker compose down
+docker compose -f docker-compose.prod.yml down
 
 # Or stop each service individually
 cd products && docker compose down
@@ -477,5 +491,5 @@ docker network rm devops-network
 To also remove persisted database volumes:
 
 ```bash
-docker compose down -v
+docker compose -f docker-compose.prod.yml down -v
 ```

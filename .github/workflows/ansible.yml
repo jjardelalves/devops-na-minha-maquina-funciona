@@ -6,6 +6,7 @@ on:
     branches: [main, develop]
     paths:
       - 'ansible/**'
+      - 'prometheus/**'
       - '.github/workflows/ansible.yml'
   workflow_call:
     secrets:

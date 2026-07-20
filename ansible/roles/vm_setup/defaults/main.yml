@@ -3,5 +3,7 @@ services:
   - products
   - cart
   - orders
+  - prometheus
+  - grafana
 docker_network_name: devops-network
 app_base_dir: /opt/app

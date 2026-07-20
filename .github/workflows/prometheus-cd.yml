@@ -1,0 +1,56 @@
+name: Prometheus CD
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main", "develop"]
+    paths:
+      - 'prometheus/**'
+      - '.github/workflows/prometheus-cd.yml'
+
+jobs:
+  ansible:
+    name: Configure VM
+    uses: ./.github/workflows/ansible.yml
+    secrets: inherit
+
+  deploy:
+    name: Deploy Prometheus
+    needs: ansible
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SSH_PORT }}
+          script: |
+            docker network inspect devops-network >/dev/null 2>&1 || docker network create devops-network
+            cd /opt/app/prometheus
+            docker compose pull
+            docker compose up -d
+            docker image prune -f
+
+      - name: Health check
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SSH_PORT }}
+          script: |
+            for i in $(seq 1 12); do
+              code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:9090/-/healthy || true)
+              if [ "$code" = "200" ]; then
+                echo "prometheus is healthy"
+                exit 0
+              fi
+              echo "waiting for prometheus... attempt $i (got $code)"
+              sleep 5
+            done
+            echo "prometheus did not become healthy"
+            docker logs --tail 50 "$(docker ps -qf name=prometheus)" || true
+            exit 1
