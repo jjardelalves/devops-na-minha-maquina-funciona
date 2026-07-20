@@ -24,3 +24,9 @@ Thumbs.db
 
 terraform/terraform.tfvars
 ansible/inventory.ini
+
+# Terraform state and secrets
+*.tfstate
+*.tfstate.*
+.terraform/
+*.pem

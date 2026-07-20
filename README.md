@@ -65,23 +65,9 @@ Prometheus and Grafana are not meant to be exposed publicly in production — ac
 
 ## Setup and Run Instructions
 
-### 1. Configure environment variables
+### 1. Authenticate with GitHub Container Registry
 
-Copy the `.env.example` file to `.env` at the root of the project:
-
-```bash
-cp .env.example .env
-```
-
-Fill in the required variables:
-
-| Variable | Description | Value |
-| --- | --- | --- |
-| `DOCKERHUB_USERNAME` | Docker Hub username for the products image | `ruivinha` |
-
-### 2. Authenticate with GitHub Container Registry
-
-The cart and orders images are hosted on ghcr.io. You need to authenticate before pulling them:
+All three service images are hosted on ghcr.io. You need to authenticate before pulling them:
 
 ```bash
 echo YOUR_GITHUB_TOKEN | docker login ghcr.io -u YOUR_GITHUB_USERNAME --password-stdin
@@ -89,7 +75,7 @@ echo YOUR_GITHUB_TOKEN | docker login ghcr.io -u YOUR_GITHUB_USERNAME --password
 
 To generate a token, go to `GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic)` and create one with the `read:packages` permission.
 
-### 3. Create the shared Docker network
+### 2. Create the shared Docker network
 
 All three services communicate through an external Docker network:
 
@@ -97,17 +83,17 @@ All three services communicate through an external Docker network:
 docker network create devops-network
 ```
 
-### 4. Run the full stack
+### 3. Run the full stack
 
 To start all three services together, run from the root of the project:
 
 ```bash
-docker compose up -d
+docker compose -f docker-compose.prod.yml up -d
 ```
 
 This will pull the images from their respective registries and start all services in the correct order.
 
-### 5. Verify
+### 4. Verify
 
 ```bash
 curl http://localhost:8001/health   # {"status":"UP"}
@@ -154,19 +140,13 @@ make run-aplication       # orders
 Each microservice has its own independent CI/CD pipeline:
 
 * **CI** — triggered on every push and pull request to the service directory. Runs build, lint, and tests with coverage verification (minimum 70%).
-* **CD** — triggered on pushes to `main` and `develop`. Builds the Docker image and pushes it to the registry (Docker Hub for products, ghcr.io for cart and orders). Then deploys to the production VM via a self-hosted GitHub Actions runner.
+* **CD** — triggered on pushes to `main` and `develop`. Builds the Docker image and pushes it to `ghcr.io` for all three services. Then deploys to the production VM via a self-hosted GitHub Actions runner.
 
 The deploy uses a recreate strategy — the existing container is stopped and replaced with the new image. The shared `devops-network` is preserved between deploys to keep inter-service communication intact.
 
 ## Environment Variables
 
 Each service reads the following environment variables (with defaults for local development):
-
-### Root (`.env`)
-
-| Variable | Description | Value |
-| --- | --- | --- |
-| `DOCKERHUB_USERNAME` | Docker Hub username for the products image | `ruivinha` |
 
 ### Products Service (`:8001`)
 
@@ -211,7 +191,7 @@ Each service reads the following environment variables (with defaults for local 
 | `GET` | `/products/{id}` | Get a product by ID |
 | `GET` | `/products/search?name={name}` | Search products by name |
 | `POST` | `/products` | Create a new product |
-| `PUT` | `/products/{id}` | Update a product |
+| `PATCH` | `/products/{id}` | Update a product |
 | `DELETE` | `/products/{id}` | Delete a product |
 | `GET` | `/health` | Health check |
 
@@ -324,8 +304,7 @@ The cart service uses an **H2 in-memory database** for tests (configured in `app
 
 ```text
 .
-├── docker-compose.yml         # Root compose — starts all three services together
-├── .env.example               # Environment variables template
+├── docker-compose.prod.yml    # Root compose — starts all services (products, cart, orders, prometheus, grafana) together
 ├── products/                  # Product catalog microservice
 │   ├── src/main/java/         # Controllers, Services, Repositories, Models, DTOs
 │   ├── src/main/resources/    # application.properties
@@ -498,7 +477,7 @@ is recreated (new IP → update `SSH_HOST`).
 
 ```bash
 # Stop all services from the root
-docker compose down
+docker compose -f docker-compose.prod.yml down
 
 # Or stop each service individually
 cd products && docker compose down
@@ -512,5 +491,5 @@ docker network rm devops-network
 To also remove persisted database volumes:
 
 ```bash
-docker compose down -v
+docker compose -f docker-compose.prod.yml down -v
 ```
