@@ -44,15 +44,3 @@ variable "instance_shape" {
   type        = string
   default     = "VM.Standard.E2.1.Micro"
 }
-
-variable "instance_ocpus" {
-  description = "Número de OCPUs"
-  type        = number
-  default     = 1
-}
-
-variable "instance_memory_gb" {
-  description = "Memória em GB"
-  type        = number
-  default     = 2
-}
