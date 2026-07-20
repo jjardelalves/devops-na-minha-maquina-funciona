@@ -30,12 +30,20 @@ Each service exposes Micrometer metrics at `/actuator/prometheus`. A Prometheus
 container (`prometheus/`) scrapes all three services every 15s and stores the
 time series; see `prometheus/prometheus.yml` for the scrape config.
 
+A Grafana container (`grafana/`) is fully provisioned as code: the Prometheus
+datasource and a consolidated dashboard (**Microsserviços — Visão Consolidada**)
+are loaded automatically from `grafana/provisioning/` and `grafana/dashboards/`.
+The dashboard shows, per service (filterable via the `application` variable):
+service status, request rate, 5xx error rate, average and p95 latency, JVM heap,
+process CPU, HikariCP connection pool and logback error rate.
+
 | Endpoint | Description |
 | --- | --- |
+| `http://localhost:3000` | Grafana UI (login `admin` / `admin123`), dashboard under **Dashboards** |
 | `http://localhost:9090` | Prometheus UI (query metrics, check scrape target health under **Status → Targets**) |
 | `http://localhost:800{1,2,3}/actuator/prometheus` | Raw metrics exposed by each service |
 
-Prometheus is not meant to be exposed publicly in production — access it through an SSH tunnel to the VM (`ssh -L 9090:localhost:9090 <user>@<host>`) rather than opening the port in the security list.
+Prometheus and Grafana are not meant to be exposed publicly in production — access them through an SSH tunnel to the VM (`ssh -L 9090:localhost:9090 -L 3000:localhost:3000 <user>@<host>`) rather than opening the ports in the security list.
 
 ## Technologies Used
 
@@ -336,9 +344,13 @@ The cart service uses an **H2 in-memory database** for tests (configured in `app
 │   ├── Dockerfile             # Multi-stage build (Gradle Alpine → JRE Alpine)
 │   ├── docker-compose.yml     # orders-api + orders-db (PostgreSQL)
 │   └── build.gradle
-└── prometheus/                # Metrics collection
-    ├── prometheus.yml         # Scrape config for the 3 services' /actuator/prometheus
-    └── docker-compose.yml     # prom/prometheus container
+├── prometheus/                # Metrics collection
+│   ├── prometheus.yml         # Scrape config for the 3 services' /actuator/prometheus
+│   └── docker-compose.yml     # prom/prometheus container
+└── grafana/                   # Metrics visualization
+    ├── provisioning/          # Datasource (Prometheus) + dashboard provider config
+    ├── dashboards/            # Consolidated microservices dashboard (JSON)
+    └── docker-compose.yml     # grafana/grafana container
 ```
 
 ## Infrastructure & Deployment

@@ -3,6 +3,7 @@ include:
   - cart/docker-compose.yml
   - orders/docker-compose.yml
   - prometheus/docker-compose.yml
+  - grafana/docker-compose.yml
 
 networks:
   devops-network:

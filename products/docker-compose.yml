@@ -11,9 +11,15 @@ services:
       - products_data:/var/lib/postgresql/data
     networks:
       - devops-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U products -d products_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   products-api:
     image: ghcr.io/devops-ensino/devops-project-na-minha-maquina-funciona/products:latest
+    restart: unless-stopped
     ports:
       - "8001:8001"
     environment:
@@ -23,7 +29,8 @@ services:
       DB_USER: products
       DB_PASS: products123
     depends_on:
-      - products-db
+      products-db:
+        condition: service_healthy
     networks:
       - devops-network
 
