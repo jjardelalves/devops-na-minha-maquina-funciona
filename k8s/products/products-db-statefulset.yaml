@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: products-db
+  namespace: devops-project
+spec:
+  selector:
+    matchLabels:
+      app: products-db
+  serviceName: products-db
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: products-db
+    spec:
+      containers:
+      - name: products-db
+        image: postgres:16-alpine
+        ports:
+        - containerPort: 5432
+        env:
+        - name: POSTGRES_DB
+          value: "products_db"
+        - name: POSTGRES_USER
+          value: "products"
+        - name: POSTGRES_PASSWORD
+          value: "products123"
+        volumeMounts:
+        - name: pg-volume
+          mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+  - metadata:
+      name: pg-volume
+    spec:
+      accessModes: [ "ReadWriteOnce" ]
+      resources:
+        requests:
+          storage: 1Gi
