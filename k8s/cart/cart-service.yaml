@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: cart-api
+  namespace: devops-project
+spec:
+  selector:
+    app: cart-api
+  ports:
+  - port: 8002
+    targetPort: 8002
