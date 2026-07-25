@@ -20,6 +20,9 @@ spec:
         image: ghcr.io/devops-ensino/devops-project-na-minha-maquina-funciona/cart:latest
         ports:
         - containerPort: 8002
+        envFrom:
+          - configMapRef:
+              name: service-urls
         env:
           - name: DB_HOST
             value: "cart-db"
@@ -31,9 +34,3 @@ spec:
             value: "cart"
           - name: DB_PASS
             value: "cart123"
-          - name: PRODUCT_SERVICE_URL
-            value: "http://products-api:8001/products"
-          - name: CART_SERVICE_URL
-            value: "http://cart-api:8002/cart"
-          - name: ORDERS_SERVICE_URL
-            value: "http://orders-api:8003/orders"
