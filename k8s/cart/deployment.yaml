@@ -20,6 +20,13 @@ spec:
         image: ghcr.io/devops-ensino/devops-project-na-minha-maquina-funciona/cart:latest
         ports:
         - containerPort: 8002
+        resources:
+          requests:
+            cpu: 200m
+            memory: 512Mi
+          limits:
+            cpu: 1000m
+            memory: 1024Mi
         envFrom:
           - configMapRef:
               name: service-urls
@@ -31,6 +38,12 @@ spec:
           - name: DB_NAME
             value: "cart_db"
           - name: DB_USER
-            value: "cart"
+            valueFrom:
+              secretKeyRef:
+                name: cart-db-credentials
+                key: username
           - name: DB_PASS
-            value: "cart123"
+            valueFrom:
+              secretKeyRef:
+                name: cart-db-credentials
+                key: password

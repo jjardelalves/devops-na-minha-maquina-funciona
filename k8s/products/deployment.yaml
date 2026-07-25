@@ -20,6 +20,13 @@ spec:
         image: ghcr.io/devops-ensino/devops-project-na-minha-maquina-funciona/products:latest
         ports:
           - containerPort: 8001
+        resources:
+          requests:
+            cpu: 200m
+            memory: 512Mi
+          limits:
+            cpu: 1000m
+            memory: 1024Mi
         envFrom:
           - configMapRef:
               name: service-urls
@@ -31,6 +38,12 @@ spec:
           - name: DB_NAME
             value: "products_db"
           - name: DB_USER
-            value: "products"
+            valueFrom:
+              secretKeyRef:
+                name: products-db-credentials
+                key: username
           - name: DB_PASS
-            value: "products123"
+            valueFrom:
+              secretKeyRef:
+                name: products-db-credentials
+                key: password

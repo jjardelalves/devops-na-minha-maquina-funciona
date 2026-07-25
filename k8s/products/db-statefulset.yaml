@@ -19,13 +19,26 @@ spec:
         image: postgres:16-alpine
         ports:
         - containerPort: 5432
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
         env:
         - name: POSTGRES_DB
           value: "products_db"
         - name: POSTGRES_USER
-          value: "products"
+          valueFrom:
+            secretKeyRef:
+              name: products-db-credentials
+              key: username
         - name: POSTGRES_PASSWORD
-          value: "products123"
+          valueFrom:
+            secretKeyRef:
+              name: products-db-credentials
+              key: password
         volumeMounts:
         - name: pg-volume
           mountPath: /var/lib/postgresql/data
