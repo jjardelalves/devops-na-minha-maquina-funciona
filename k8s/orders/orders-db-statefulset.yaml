@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: orders-db
+  namespace: devops-project
+spec:
+  selector:
+    matchLabels:
+      app: orders-db
+  serviceName: orders-db
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: orders-db
+    spec:
+      containers:
+      - name: orders-db
+        image: postgres:16-alpine
+        ports:
+        - containerPort: 5432
+        env:
+        - name: POSTGRES_DB
+          value: "orders_db"
+        - name: POSTGRES_USER
+          value: "orders"
+        - name: POSTGRES_PASSWORD
+          value: "orders123"
+        volumeMounts:
+        - name: pg-volume
+          mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+  - metadata:
+      name: pg-volume
+    spec:
+      accessModes: [ "ReadWriteOnce" ]
+      resources:
+        requests:
+          storage: 1Gi
