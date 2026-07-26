@@ -140,7 +140,7 @@ make run-aplication       # orders
 Each microservice has its own independent CI/CD pipeline:
 
 * **CI** — triggered on every push and pull request to the service directory. Runs build, lint, and tests with coverage verification (minimum 70%).
-* **CD** — triggered on pushes to `main` and `develop`. Builds the Docker image and pushes it to `ghcr.io` for all three services. Then deploys to the production VM via a self-hosted GitHub Actions runner.
+* **CD** — triggered on pushes to `develop`. Builds the Docker image and pushes it to `ghcr.io` for all three services. Then deploys to the production VM over SSH from a GitHub-hosted runner.
 
 The deploy uses a recreate strategy — the existing container is stopped and replaced with the new image. The shared `devops-network` is preserved between deploys to keep inter-service communication intact.
 
@@ -354,13 +354,13 @@ Provisioned by Terraform (`terraform/`) on Oracle Cloud Infrastructure:
         │  Security List (ingress):           │
         │    22 (SSH), 8001, 8002, 8003       │
         │  ┌────────────────────────────────┐ │
-        │  │ Compute VM (VM.Standard.E2.1.   │ │
-        │  │ Micro, Ubuntu 22.04, public IP) │ │
-        │  │  docker network: devops-network │ │
-        │  │  products :8001  cart :8002     │ │
-        │  │  orders   :8003  + 3x PostgreSQL │ │
+        │  │ Compute VM (VM.Standard.E2.1.  │ │
+        │  │ Micro, Ubuntu 22.04, public IP)│ │
+        │  │  docker network: devops-network│ │
+        │  │  products :8001  cart :8002    │ │
+        │  │  orders   :8003  + 3x Postgres │ │
         │  └────────────────────────────────┘ │
-        └──────────────────────────────────────┘
+        └─────────────────────────────────────┘
 ```
 
 | Resource | Description |
@@ -424,7 +424,7 @@ ansible-playbook -i inventory.ini playbook.yml
 
 ### 3. Deployment (GitHub Actions → GHCR → VM)
 
-Each service has a workflow (`products-cd.yml`, `cart-ci.yml`,
+Each service has a workflow (`products-ci.yml`, `cart-ci.yml`,
 `orders-ci.yml`):
 
 1. **build-and-test** — compiles, lints (Checkstyle), and runs tests (coverage ≥ 70%).
@@ -472,6 +472,80 @@ After that, every push to `develop` touching a service directory triggers
 build + deploy automatically. Manual dispatch (`workflow_dispatch`) works
 from any branch for validation. Reconfiguration is only needed if the VM
 is recreated (new IP → update `SSH_HOST`).
+
+## Kubernetes Deployment
+
+In addition to the Docker Compose deployment above, the full stack is also available as Kubernetes manifests (`k8s/`), validated end-to-end on a local **kind** cluster and deployable to the production VM via **k3s** (a lightweight, single-node Kubernetes distribution) running alongside the existing Docker Compose stack.
+
+### Manifest Structure
+
+```text
+k8s/
+├── namespace.yaml                  # devops-project namespace
+├── service-urls-configmap.yaml     # Shared ConfigMap: PRODUCT/CART/ORDERS_SERVICE_URL
+├── create-db-secrets.sh            # Creates the 3 DB credential Secrets (local/kind use)
+├── products/
+│   ├── deployment.yaml             # products-api Deployment (Service, imagePullSecret, resources)
+│   ├── service.yaml                # products-api ClusterIP Service
+│   ├── db-statefulset.yaml         # products-db StatefulSet + PVC
+│   └── db-service.yaml             # products-db headless Service
+├── cart/                           # Same structure as products/
+├── orders/                         # Same structure as products/
+├── prometheus/                     # ConfigMap, Deployment, PVC, Service
+└── grafana/                        # 2 ConfigMaps (provisioning + dashboards), Deployment, PVC, Service
+```
+
+Files are named by resource kind only (`deployment.yaml`, `service.yaml`, ...) since the folder already gives the service context.
+
+### Design Decisions
+
+| Resource | Used for | Why |
+| --- | --- | --- |
+| `Deployment` | The 3 APIs, Prometheus, Grafana | Stateless workloads — any replica can serve any request. |
+| `StatefulSet` | The 3 PostgreSQL databases | Each replica gets its own `PersistentVolumeClaim`; kept at `replicas: 1` since scaling a plain Postgres image would create divergent databases, not a real synchronized cluster. |
+| Headless `Service` (`clusterIP: None`) | Each database | Required as the `serviceName` governing Service for a StatefulSet; gives stable per-Pod DNS. |
+| `ConfigMap` (`service-urls`) | Inter-service URLs | Shared by `cart` and `orders`, avoiding duplicating the same value across Deployments. |
+| `Secret` (`<service>-db-credentials`) | DB username/password | Never committed to the repo — created imperatively (see below). |
+| `imagePullSecrets` (`ghcr-secret`) | The 3 API Deployments | GHCR images are private. |
+| `resources.requests`/`limits` | Every container | Set on every Deployment/StatefulSet to bound CPU/memory usage. |
+
+### Secrets
+
+Database credentials are **never stored as YAML in the repository** — only `ConfigMap`s (non-sensitive config) are versioned. Secrets are created directly in the cluster:
+
+* **Locally (kind):** run `k8s/create-db-secrets.sh` once before applying the manifests. It creates the 3 `Secret`s with a random password (or reads `PRODUCTS_DB_PASSWORD`/`CART_DB_PASSWORD`/`ORDERS_DB_PASSWORD` from the environment if set).
+* **On the VM (k3s):** the `k3s_setup` Ansible role creates them automatically on first deploy only (skipped on subsequent runs, since Postgres doesn't pick up a changed password after its data directory is already initialized).
+
+### Running Locally (kind)
+
+```bash
+kind create cluster
+bash k8s/create-db-secrets.sh
+kubectl apply -f k8s/ -R
+
+# Access a service (repeat per service/port)
+kubectl port-forward -n devops-project svc/products-api 8001:8001
+```
+
+### Automated Deployment (k3s on the VM)
+
+| Component | Description |
+| --- | --- |
+| `ansible/roles/k3s_setup` | Installs k3s, waits for the API to be ready, creates the namespace, the `ghcr-secret`, and the DB credential Secrets (first run only). |
+| `.github/workflows/k8s-cd.yml` | Triggered on changes to `k8s/**`. Runs the Ansible role, copies `k8s/` to the VM via SCP, applies it with `kubectl apply -f k8s/ -R` over SSH, then waits on `kubectl rollout status` for every Deployment/StatefulSet. |
+
+No new secrets are required — it reuses `SSH_HOST`, `SSH_USER`, `SSH_PORT`, `SSH_PRIVATE_KEY`, and `GHCR_TOKEN` from the existing deploy setup.
+
+### Validation
+
+All manifests were applied successfully to a local kind cluster (every Pod `Running`), Prometheus was confirmed scraping all 3 services (`up` in `/api/v1/targets`), Grafana's datasource and dashboard were confirmed provisioned correctly, and a full end-to-end smoke test passed: create a product → add it to a cart → create an order (exercising the real `orders → cart` and `orders → products` calls over the cluster network) → verify stock was debited and the cart cleared → clean up all test data.
+
+### Known Limitations
+
+* Not yet deployed to the production VM — pending an unrelated, pre-existing infrastructure issue (`SSH_HOST` pointing to a stale IP).
+* No `readinessProbe`/`livenessProbe` configured yet — a Service can route traffic to a Pod before it has finished connecting to its database.
+* No Ingress — external access today is via `kubectl port-forward` only.
+* All Deployments run with `replicas: 1` — sufficient for the current scope; the stateless services already support scaling without structural changes.
 
 ## Stopping the Services
 
