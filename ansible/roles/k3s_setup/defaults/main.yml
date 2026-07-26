@@ -1,0 +1,7 @@
+---
+app_base_dir: /opt/app
+k8s_namespace: devops-project
+db_services:
+  - products
+  - cart
+  - orders

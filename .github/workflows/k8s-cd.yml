@@ -1,0 +1,61 @@
+name: Kubernetes CD
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'k8s/**'
+      - '.github/workflows/k8s-cd.yml'
+
+jobs:
+  ansible:
+    name: Configure VM (k3s)
+    uses: ./.github/workflows/ansible.yml
+    secrets: inherit
+
+  deploy:
+    name: Deploy to Kubernetes
+    needs: ansible
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Copy k8s manifests to VM
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SSH_PORT }}
+          source: "k8s/*"
+          target: "/opt/app/k8s"
+          strip_components: 1
+
+      - name: Apply manifests
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SSH_PORT }}
+          script: |
+            export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+            kubectl apply -f /opt/app/k8s -R
+
+      - name: Wait for rollout
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SSH_PORT }}
+          script: |
+            export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+            for d in products-api cart-api orders-api prometheus grafana; do
+              kubectl rollout status deployment/$d -n devops-project --timeout=180s
+            done
+            for s in products-db cart-db orders-db; do
+              kubectl rollout status statefulset/$s -n devops-project --timeout=180s
+            done
