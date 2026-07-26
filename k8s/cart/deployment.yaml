@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cart-api
+  namespace: devops-project
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cart-api
+  template:
+    metadata:
+      labels:
+        app: cart-api
+    spec:
+      imagePullSecrets:
+        - name: ghcr-secret
+      containers:
+      - name: cart-api
+        image: ghcr.io/devops-ensino/devops-project-na-minha-maquina-funciona/cart:latest
+        ports:
+        - containerPort: 8002
+        resources:
+          requests:
+            cpu: 200m
+            memory: 512Mi
+          limits:
+            cpu: 1000m
+            memory: 1024Mi
+        envFrom:
+          - configMapRef:
+              name: service-urls
+        env:
+          - name: DB_HOST
+            value: "cart-db"
+          - name: DB_PORT
+            value: "5432"
+          - name: DB_NAME
+            value: "cart_db"
+          - name: DB_USER
+            valueFrom:
+              secretKeyRef:
+                name: cart-db-credentials
+                key: username
+          - name: DB_PASS
+            valueFrom:
+              secretKeyRef:
+                name: cart-db-credentials
+                key: password

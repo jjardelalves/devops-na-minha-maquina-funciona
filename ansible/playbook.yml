@@ -4,3 +4,4 @@
   gather_facts: true
   roles:
     - vm_setup
+    - k3s_setup

@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders-api
+  namespace: devops-project
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: orders-api
+  template:
+    metadata:
+      labels:
+        app: orders-api
+    spec:
+      imagePullSecrets:
+        - name: ghcr-secret
+      containers:
+      - name: orders-api
+        image: ghcr.io/devops-ensino/devops-project-na-minha-maquina-funciona/orders:latest
+        ports:
+        - containerPort: 8003
+        resources:
+          requests:
+            cpu: 200m
+            memory: 512Mi
+          limits:
+            cpu: 1000m
+            memory: 1024Mi
+        envFrom:
+          - configMapRef:
+              name: service-urls
+        env:
+          - name: DB_HOST
+            value: "orders-db"
+          - name: DB_PORT
+            value: "5432"
+          - name: DB_NAME
+            value: "orders_db"
+          - name: DB_USER
+            valueFrom:
+              secretKeyRef:
+                name: orders-db-credentials
+                key: username
+          - name: DB_PASS
+            valueFrom:
+              secretKeyRef:
+                name: orders-db-credentials
+                key: password

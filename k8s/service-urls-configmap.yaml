@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: service-urls
+  namespace: devops-project
+data:
+  PRODUCT_SERVICE_URL: "http://products-api:8001/products"
+  CART_SERVICE_URL: "http://cart-api:8002/cart"
+  ORDERS_SERVICE_URL: "http://orders-api:8003/orders"
