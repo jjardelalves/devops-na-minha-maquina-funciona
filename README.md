@@ -135,6 +135,19 @@ make executar-aplicacao   # products / cart
 make run-aplication       # orders
 ```
 
+## Branching Strategy
+
+This project follows a simplified Git-Flow:
+
+* **`main`** — always deployable; represents the latest released state.
+* **`develop`** — integration branch; every feature/fix lands here first via PR.
+* **`feat/*`, `fix/*`, `chore/*`** — short-lived branches created from `develop` for a single change, merged back via pull request.
+* **`release/*`** — cut from `develop` for a tagged release (e.g. `release/v0.3.0-entrega3`, `release/v0.6.0`), merged into `main` and back into `develop`. Not every tag went through a dedicated release branch — some (`v0.1.0`, `v0.2.0`, `v0.4.0`, `v0.5.0`) were tagged directly on `develop`/`main` without one. `hotfix/*` branches were not needed so far, since no post-release production bug required an out-of-band fix.
+
+Releases are tagged `vX.Y.Z-entregaN` (`v0.1.0-entrega1` … `v0.6.0-entrega6`), one per course deliverable.
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/). See `CHANGELOG.md` for a version-by-version summary generated from history.
+
 ## Deploy Strategy
 
 Each microservice has its own independent CI/CD pipeline:
