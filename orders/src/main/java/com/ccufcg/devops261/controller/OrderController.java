@@ -53,7 +53,7 @@ public class OrderController {
             @PathVariable Long id,
             @PathVariable Long userId
             ){
-        return orderService.findUserOrder(id, userId);
+        return orderService.findUserOrder(userId, id);
     }
 
 
